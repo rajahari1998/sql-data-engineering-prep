@@ -18,8 +18,8 @@ An interactive, beginner-friendly SQL learning studio and visual step-by-step qu
 
 | # | Topic | Status |
 |---|---|---|
-| 1 | RDBMS, Schemas, Data Types & Keys | In Progress (Step 1) |
-| 2 | Basic Querying, Filtering & `NULL` Logic | Upcoming |
+| 1 | RDBMS, Schemas, Data Types & Keys | Completed (5/5 Practice) |
+| 2 | Basic Querying, Filtering & `NULL` Logic | In Progress (Step 1) |
 | 3 | Sorting, Limiting & Unique Values | Upcoming |
 | 4 | Aggregations & Grouping | Upcoming |
 | 5 | Conditional Logic, NULL Defaults & Type Casting | Upcoming |

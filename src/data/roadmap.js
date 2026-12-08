@@ -3,8 +3,8 @@ export const ROADMAP_TOPICS = [
     id: 1,
     title: 'RDBMS, Schemas, Data Types & Keys',
     shortTitle: 'RDBMS, Types & Keys',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (5/5)',
     summary:
       'Relational table structure, SQL data types, Primary/Foreign keys, NULL concept, and the DDL/DML/DQL map.',
     subtopics: [
@@ -30,16 +30,136 @@ export const ROADMAP_TOPICS = [
         'In DE interviews, always check which columns are Primary Keys, Foreign Keys, or nullable first — unexpected NULLs and missing key uniqueness are the #1 cause of broken joins and double-counted revenue.',
     },
     visualMode: 'rdbms-explorer',
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'Table Definition Syntax (Data Types & Constraints)',
+        syntax: `CREATE TABLE table_name (
+  id_col       INT PRIMARY KEY,
+  required_col VARCHAR(100) NOT NULL,
+  unique_col   VARCHAR(120) UNIQUE NOT NULL,
+  optional_col VARCHAR(60),             -- NULL allowed by default
+  price_col    DECIMAL(10, 2) NOT NULL,
+  is_active    BOOLEAN DEFAULT TRUE,
+  created_dt   DATE NOT NULL,
+  parent_id    INT,
+  FOREIGN KEY (parent_id) REFERENCES parent_table(id_col)
+);`,
+        note: 'Constraints protect data quality at write time before bad rows ever reach downstream pipelines.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Dimension Table Schema (customers)',
+        description:
+          'Enforces unique customer IDs (PK), unique emails, mandatory names/tiers, and allows NULL for missing city.',
+        visualizable: false,
+        sql: `CREATE TABLE customers (
+  customer_id INT PRIMARY KEY,
+  full_name   VARCHAR(100) NOT NULL,
+  email       VARCHAR(120) UNIQUE NOT NULL,
+  city        VARCHAR(60),
+  tier        VARCHAR(20) NOT NULL,
+  signup_date DATE NOT NULL
+);`,
+      },
+      {
+        title: 'Example 2 — Fact Table Schema with Foreign Keys (orders)',
+        description:
+          'Links orders to customers & products via FOREIGN KEYs and uses DECIMAL(10,2) for exact financial amounts.',
+        visualizable: false,
+        sql: `CREATE TABLE orders (
+  order_id    INT PRIMARY KEY,
+  customer_id INT NOT NULL,
+  product_id  INT NOT NULL,
+  order_date  DATE NOT NULL,
+  quantity    INT NOT NULL,
+  amount      DECIMAL(10, 2) NOT NULL,
+  status      VARCHAR(20),
+  FOREIGN KEY (customer_id) REFERENCES customers(customer_id),
+  FOREIGN KEY (product_id)  REFERENCES products(product_id)
+);`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Design the products Catalog Table',
+        difficulty: 'Beginner',
+        prompt:
+          'Define products with unique non-null product_id, required product_name (100), required category (40), exact unit_price DECIMAL(10,2), and is_active defaulting to TRUE.',
+        optimizedSql: `CREATE TABLE products (
+  product_id   INT PRIMARY KEY,
+  product_name VARCHAR(100) NOT NULL,
+  category     VARCHAR(40) NOT NULL,
+  unit_price   DECIMAL(10, 2) NOT NULL,
+  is_active    BOOLEAN NOT NULL DEFAULT TRUE
+);`,
+      },
+      {
+        title: 'Design the warehouses Dimension Table',
+        difficulty: 'Beginner',
+        prompt:
+          'Define warehouses with unique non-null warehouse_id, unique non-null warehouse_code (12), required region (50), nullable manager_email (120), and required TIMESTAMP created_at.',
+        optimizedSql: `CREATE TABLE warehouses (
+  warehouse_id   INT PRIMARY KEY,
+  warehouse_code VARCHAR(12) UNIQUE NOT NULL,
+  region         VARCHAR(50) NOT NULL,
+  manager_email  VARCHAR(120),
+  created_at     TIMESTAMP NOT NULL
+);`,
+      },
+      {
+        title: 'Fix Broken payments Schema (DE Bug Fix)',
+        difficulty: 'Beginner',
+        prompt:
+          'Fix 4 bugs in payments: INT PK payment_id, mandatory FK order_id -> orders(order_id), exact DECIMAL(10,2) paid_amount, DATE payment_date, and NOT NULL currency defaulting to USD.',
+        optimizedSql: `CREATE TABLE payments (
+  payment_id   INT PRIMARY KEY,
+  order_id     INT NOT NULL,
+  paid_amount  DECIMAL(10, 2) NOT NULL,
+  payment_date DATE NOT NULL,
+  currency     CHAR(3) NOT NULL DEFAULT 'USD',
+  FOREIGN KEY (order_id) REFERENCES orders(order_id)
+);`,
+      },
+      {
+        title: 'Bronze Ingestion Staging Table (raw_click_events)',
+        difficulty: 'Intermediate',
+        prompt:
+          'Create raw_click_events allowing duplicate BIGINT event_ids, mandatory TIMESTAMP event_ts, optional non-negative duration_sec, and NOT NULL source_system defaulting to web.',
+        optimizedSql: `CREATE TABLE raw_click_events (
+  event_id      BIGINT NOT NULL,
+  customer_id   INT NOT NULL,
+  event_type    VARCHAR(50) NOT NULL,
+  event_ts      TIMESTAMP NOT NULL,
+  duration_sec  INT CHECK (duration_sec >= 0),
+  source_system VARCHAR(30) NOT NULL DEFAULT 'web'
+);`,
+      },
+      {
+        title: 'Self-Referencing FK & Value Guardrails (customers)',
+        difficulty: 'Hard',
+        prompt:
+          'Create customers with PK customer_id, unique email, nullable city, tier IN (Free, Pro, Enterprise) defaulting to Free, and nullable referred_by referencing customers(customer_id) with self-referral blocked.',
+        optimizedSql: `CREATE TABLE customers (
+  customer_id INT PRIMARY KEY,
+  full_name   VARCHAR(100) NOT NULL,
+  email       VARCHAR(120) UNIQUE NOT NULL,
+  city        VARCHAR(60),
+  tier        VARCHAR(20) NOT NULL DEFAULT 'Free' CHECK (tier IN ('Free', 'Pro', 'Enterprise')),
+  referred_by INT,
+  signup_date DATE NOT NULL,
+  CHECK (referred_by <> customer_id),
+  FOREIGN KEY (referred_by) REFERENCES customers(customer_id)
+);`,
+      },
+    ],
   },
   {
     id: 2,
     title: 'Basic Querying, Filtering & NULL Logic',
     shortTitle: 'SELECT, WHERE & NULLs',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Choosing columns, filtering rows with comparison & logical operators, and handling SQL NULLs safely.',
     subtopics: [
       '2.1 SELECT, FROM, AS aliases & basic arithmetic',
@@ -47,6 +167,24 @@ export const ROADMAP_TOPICS = [
       '2.3 AND, OR, NOT, (), IN, BETWEEN, LIKE / ILIKE',
       '2.4 Three-Valued Logic (IS NULL, IS NOT NULL, = NULL trap)',
     ],
+    intro: {
+      whatIsIt:
+        'SELECT, FROM, and WHERE form SQL’s core query foundation: FROM picks the source table, WHERE filters rows by comparison/logical conditions or NULL checks (IS NULL / IS NOT NULL), and SELECT chooses or renames the columns to output.',
+      purpose:
+        'Production warehouse tables hold millions of rows and messy states (cancelled orders, test accounts, missing NULL fields). SELECT + WHERE lets you isolate only the clean columns and matching rows needed downstream.',
+      deUsage: [
+        'Filtering raw Bronze records (e.g., keeping valid completed orders) before building Silver tables.',
+        'Writing data-quality checks to isolate broken records (e.g., missing emails or negative amounts).',
+        'Maps directly to PySpark .select(...) and .filter(...) / .where(...) DataFrame calls in Databricks.',
+      ],
+      beginnerAnalogy:
+        'Imagine opening a spreadsheet of 1,000 orders, hiding columns you do not need (SELECT), and clicking a column filter to keep only Completed orders above $100 (WHERE).',
+      interviewTip:
+        'SQL uses 3-valued logic (TRUE, FALSE, UNKNOWN). Comparing col = NULL or col != NULL returns UNKNOWN — never TRUE — so WHERE silently drops NULL rows unless you explicitly write IS NULL or IS NOT NULL.',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 3,

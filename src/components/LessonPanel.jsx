@@ -163,14 +163,20 @@ export default function LessonPanel({ topic, audienceMode, onLoadQuery }) {
               </p>
               {pr.optimizedSql && (
                 <div style={{ marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ fontSize: 12, padding: '4px 9px' }}
-                    onClick={() => onLoadQuery(pr.optimizedSql)}
-                  >
-                    Visualize Solution
-                  </button>
+                  {topic.visualMode === 'rdbms-explorer' ? (
+                    <pre className="sql-snippet-bar">
+                      <code>{pr.optimizedSql}</code>
+                    </pre>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ fontSize: 12, padding: '4px 9px' }}
+                      onClick={() => onLoadQuery(pr.optimizedSql)}
+                    >
+                      Visualize Solution
+                    </button>
+                  )}
                 </div>
               )}
             </div>
