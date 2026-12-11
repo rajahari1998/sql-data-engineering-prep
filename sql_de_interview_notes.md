@@ -260,6 +260,342 @@ CREATE TABLE customers (
   - Writing data quality checks to catch broken ingestion rows (`WHERE email IS NULL` or `WHERE amount <= 0`).  
   - Directly translating to **PySpark** `.select(...)` and `.filter(...)` / `.where(...)` DataFrame operations and **Databricks** `spark.sql(...)` transformations.
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (`SELECT`, `FROM`, `WHERE`, Logical Operators & `NULL`)
+```sql
+SELECT col1, col2 AS alias_name, col3 / col4 AS computed_col
+FROM table_name
+WHERE condition_1
+  AND (condition_2 OR condition_3)
+  AND col4 IN ('val1', 'val2')
+  AND col5 BETWEEN '2025-01-01' AND '2025-01-31'
+  AND col6 LIKE '%@domain.com'
+  AND col7 IS NOT NULL;
+```
+> **Key Rules:**
+> - **Operator Precedence:** `AND` binds tighter than `OR` — always wrap `OR` inside `(...)`.
+> - **`LIKE` Wildcards:** `%` matches 0+ characters; `_` matches exactly 1 character.
+> - **`NULL` Trap:** Never write `col = NULL` or `col != NULL` (both evaluate to `UNKNOWN`). Always use **`IS NULL`** or **`IS NOT NULL`**.
+> - **Negating `!=` / `<>`:** `WHERE status != 'CANCELLED'` also **drops `NULL` rows** unless you explicitly write `OR status IS NULL`.
+
+#### Example 1 — Bronze → Silver Clean High-Value Orders (`orders`)
+```sql
+SELECT
+    order_id,
+    customer_id,
+    amount,
+    quantity,
+    amount / quantity AS unit_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+  AND amount >= 100;
+```
+*DE Purpose:* Extracts valid completed orders >= \$100 and computes `unit_revenue` per unit, dropping `CANCELLED`, `PENDING`, and `NULL` status rows.
+
+#### Example 2 — Data Quality & Target Segment Filter (`customers`)
+```sql
+SELECT
+    customer_id,
+    full_name,
+    email,
+    city,
+    tier
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+  AND (city IS NULL OR email LIKE '%@cloudco.io');
+```
+*DE Purpose:* Combines `IN`, `LIKE`, parentheses around `OR`, and `IS NULL` to isolate paid-tier customers missing a `city` value or belonging to a specific domain.
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 2) — Active Compute Products
+- **Problem:** Return `product_id`, `product_name`, `unit_price` for active products (`is_active = TRUE`) in the `'Compute'` category.
+- **My Query:**
+```sql
+SELECT product_id, product_name, unit_price
+FROM products
+WHERE category = 'Compute' AND is_active = TRUE;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    product_id,
+    product_name,
+    unit_price
+FROM products
+WHERE category = 'Compute'
+  AND is_active = TRUE;
+```
+- **Why it is better:** Putting each column and `AND` condition on its own indented line makes multi-filter pipeline SQL easy to review and debug in code reviews. Also, selecting only the 3 needed columns (instead of `SELECT *`) minimizes I/O in columnar warehouses like Snowflake and Databricks.
+
+#### Q2 (Beginner — Pure Topic 2) — Flag Large Orders (`OR` Condition)
+- **Problem:** Return `order_id`, `order_date`, `amount` for orders with at least `2` units or amount at least `200.00`.
+- **My Query:**
+```sql
+SELECT 
+    order_ID,
+    order_date,
+    amount
+FROM orders
+WHERE quantity >= 2 
+    OR amount >= 200;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    order_date,
+    amount
+FROM orders
+WHERE quantity >= 2
+   OR amount >= 200.00;
+```
+- **Why it is better:** Matches exact lowercase `order_id` from the schema (preventing column-casing mismatches in downstream PySpark/BI connectors) and writes `200.00` to match the `DECIMAL(10, 2)` column scale cleanly.
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1 + 2) — Non-Referred / Organic Customers (`NULL` Trap)
+- **Problem:** Return `customer_id` and `full_name` for customers **not** referred by customer `1` (including customers with `referred_by = NULL`).
+- **My Query:**
+```sql
+SELECT 
+    customer_id,
+    full_name
+FROM customers
+WHERE referred_by <> 1 OR referred_by IS NULL;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    full_name
+FROM customers
+WHERE (referred_by <> 1 OR referred_by IS NULL);
+```
+- **Why it is better:** Wrapping the `OR` branch in parentheses protects your filter from operator-precedence bugs if another `AND` condition is added later. *(Note: In PostgreSQL/Databricks, `WHERE referred_by IS DISTINCT FROM 1` is an even shorter `NULL`-safe alternative, whereas `<> 1 OR IS NULL` works across 100% of SQL engines.)*
+
+#### Q4 (Medium — Cumulative Topics 1 + 2) — Paid-Tier January Signups with Known City
+- **Problem:** Return `customer_id`, `full_name AS account_name`, `city`, `tier AS plan_tier`, `signup_date` for `'Pro'` / `'Enterprise'` customers who signed up in January 2025 (`2025-01-01` to `2025-01-31`) with a non-null `city`.
+- **My Query:**
+```sql
+SELECT 
+    customer_id,
+    full_name as account_name,
+    city,
+    tier as plan_tier,
+    signup_date
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+    AND (signup_date BETWEEN '2025-01-01' AND '2025-01-31')
+    AND city IS NOT NULL;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    full_name AS account_name,
+    city,
+    tier AS plan_tier,
+    signup_date
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+  AND signup_date BETWEEN '2025-01-01' AND '2025-01-31'
+  AND city IS NOT NULL;
+```
+- **Why it is better:** Consistent uppercase `AS` and clean alignment without extra parentheses around `BETWEEN`. **DE Interview Tip:** `BETWEEN '2025-01-01' AND '2025-01-31'` is safe for a `DATE` column, but for a `TIMESTAMP` column always use `>= '2025-01-01' AND < '2025-02-01'` so you don't drop events on Jan 31 after `00:00:00`!
+
+#### Q5 (Medium — Cumulative Topics 1 + 2) — Unresolved Orders & Per-Unit Price (`NULL` Negation Trap)
+- **Problem:** Return `order_id`, `customer_id`, `amount`, `status`, and `amount / quantity AS unit_price_paid` for every order where `status` is not `'COMPLETED'` (including `NULL` status rows).
+- **My Query:**
+```sql
+SELECT 
+    order_id,
+    customer_id,
+    amount,
+    status,
+    amount / quantity AS unit_price_paid
+FROM orders
+WHERE status <> 'COMPLETED' OR status IS NULL;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    customer_id,
+    amount,
+    status,
+    amount / quantity AS unit_price_paid
+FROM orders
+WHERE (status <> 'COMPLETED' OR status IS NULL);
+```
+- **Why it is better:** Wrapping `(status <> 'COMPLETED' OR status IS NULL)` in parentheses guards against operator-precedence bugs if another `AND` condition is added later. Notice `amount` is `DECIMAL(10, 2)` so division preserves decimals (if both operands were integers, Postgres/SQLite would truncate).
+
+#### Q6 (Medium–Hard — Cumulative Topics 1 + 2) — Bronze Clickstream Anomaly Audit (`TIMESTAMP` + `LIKE`)
+- **Problem:** Pull `event_id`, `customer_id`, `event_type`, `event_ts`, `source_system` from `raw_events` where `source_system <> 'web'`, `event_ts` is in `[2025-02-20 09:00:00, 2025-02-20 11:00:00)`, and `event_type` has leading/trailing space or equals `'CHECKOUT'`.
+- **My Query:**
+```sql
+SELECT 
+    event_id,
+    customer_id,
+    event_type,
+    event_ts,
+    source_system
+FROM raw_events
+WHERE source_system <> 'web' 
+    AND (event_ts >= '2025-02-20 09:00:00' AND event_ts < '2025-02-20 11:00:00')
+    AND (event_type LIKE ' %' OR event_type LIKE '% ' OR event_type = 'CHECKOUT')
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    event_id,
+    customer_id,
+    event_type,
+    event_ts,
+    source_system
+FROM raw_events
+WHERE source_system <> 'web'
+  AND event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 11:00:00'
+  AND (
+        event_type LIKE ' %'
+     OR event_type LIKE '% '
+     OR event_type = 'CHECKOUT'
+  );
+```
+- **Why it is better:** Removes unnecessary parentheses around `AND` conditions (while keeping the essential parentheses around the `OR` block!), aligns the half-open timestamp range `[start, end)`, and ends cleanly with `;`.
+
+#### Doubt Note: `TIMESTAMP` Ranges & `LIKE %`
+- **Real-world analogy:** A half-open `TIMESTAMP` window (`>= '09:00:00' AND < '11:00:00'`) works like hourly shifts — `10:59:59.999` belongs to the 9–11 batch, while `11:00:00` sharp belongs to the next batch (`>= 11:00 AND < 13:00`). Zero gaps, zero double-counting!
+- **Half-open `[start, end)` pattern:** Prefer `ts >= start AND ts < end` over `BETWEEN` for timestamps so sub-second rows (`10:59:59.500`) are never missed.
+- **`LIKE` wildcards & `NULL` / case traps:**
+  - `%` = 0 or more characters (`'abc%'` starts with `'abc'`, `'%xyz'` ends with `'xyz'`, `'%mid%'` contains `'mid'`, `' %'` starts with space, `'% '` ends with space).
+  - `_` = exactly 1 character (`'____ %'` = 4-letter word followed by space).
+  - `NULL LIKE '%'` and `NULL NOT LIKE '%'` both return `UNKNOWN` (dropped by `WHERE`).
+  - `LIKE` is case-sensitive in Postgres/Spark (`ILIKE` ignores case), whereas SQLite/MySQL `LIKE` is case-insensitive by default.
+
+#### Bonus Drill 1 (`LIKE %` and `_`) — Non-`.io` Customers with 4-Letter First Names
+- **Problem:** Return `customer_id`, `full_name`, `email` for customers whose `email` does not end in `.io` and whose first name has exactly 4 letters.
+- **My Query & Cleaner Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    email
+FROM customers
+WHERE email NOT LIKE '%.io'
+  AND full_name LIKE '____ %';
+```
+- **DE Tip:** If `email` were nullable, `email NOT LIKE '%.io'` would drop `NULL` emails — add `(email NOT LIKE '%.io' OR email IS NULL)` whenever a column is nullable!
+
+#### Bonus Drill 2 (`TIMESTAMP` Half-Open Window + `LIKE`) — Micro-Batch Event Slice
+- **Problem:** Pull `event_id`, `event_type`, `event_ts` from `raw_events` in `[2025-02-20 09:10:00, 2025-02-20 10:15:00)` where `event_type` starts with `'CHECK'` or ends with `'in'`.
+- **My Query & Cleaner Version:**
+```sql
+SELECT
+    event_id,
+    event_type,
+    event_ts
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:10:00'
+  AND event_ts <  '2025-02-20 10:15:00'
+  AND (
+        event_type LIKE 'CHECK%'
+     OR event_type LIKE '%in'
+  );
+```
+- **Why it is better:** Uses `>=` (inclusive start) + `<` (exclusive end) so boundary timestamp `10:15:00` is cleanly deferred to the next batch with zero overlap.
+
+#### Q7 (Hard — Cumulative Topics 1 + 2) — Targeted Order Audit (`IN` + Precedence + `NULL`)
+- **Problem:** Return `order_id`, `customer_id`, `amount`, `status` for orders belonging to customers `1`, `2`, or `3` where either `amount >= 200.00` or `status` is not `'COMPLETED'` (including `NULL`).
+- **My Query:**
+```sql
+SELECT
+    order_id,
+    customer_id,
+    amount,
+    status
+FROM orders
+WHERE (customer_id = 1 OR customer_id = 2 OR customer_id = 3)
+    AND (
+        amount >= 200 
+        OR status NOT LIKE 'COMPLETED' 
+        OR status IS NULL
+    );
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    customer_id,
+    amount,
+    status
+FROM orders
+WHERE customer_id IN (1, 2, 3)
+  AND (
+        amount >= 200.00
+     OR status <> 'COMPLETED'
+     OR status IS NULL
+  );
+```
+- **Why it is better:** `IN (1, 2, 3)` replaces the repetitive `OR` chain cleanly (and prevents missing-parentheses bugs), while `status <> 'COMPLETED'` avoids pattern-matching overhead when no wildcards (`%`/`_`) are needed.
+
+#### Q8 (Hard — Cumulative Topics 1 + 2: DE Data Contract Quarantine)
+- **Problem:** Pull `order_id`, `customer_id`, `order_date`, `quantity`, `amount`, `status` from `orders` for rows breaking any of 4 Silver contracts: (1) `status IS NULL`, (2) `CANCELLED` with `amount > 100`, (3) `order_date < '2025-02-05'` with `quantity > 1`, or (4) `amount <= 0` or `quantity <= 0`.
+- **My Query:**
+```sql
+SELECT
+    order_id,
+    customer_id,
+    order_date,
+    quantity,
+    amount,
+    status
+FROM orders
+WHERE status IS NULL
+    OR (status = 'CANCELLED' AND amount > 100)
+    OR (order_date < '2025-02-05' AND quantity > 1)
+    OR (amount <=0 OR quantity <=0 );
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    customer_id,
+    order_date,
+    quantity,
+    amount,
+    status
+FROM orders
+WHERE status IS NULL
+   OR (status = 'CANCELLED' AND amount > 100.00)
+   OR (order_date < '2025-02-05' AND quantity > 1)
+   OR amount <= 0
+   OR quantity <= 0;
+```
+- **Why it is better:** Flattens the top-level `OR` branches cleanly while keeping the necessary parentheses around each compound `AND` branch, aligns spacing (`<= 0`, `100.00`), and makes each contract rule easy to tag individually later when we learn `CASE WHEN`.
+
+---
+
+## Topic 3: Sorting, Limiting & Unique Values (`ORDER BY`, `LIMIT`, `DISTINCT`)
+
+### Subtopics
+- **3.1** Sorting (`ORDER BY`, `ASC`/`DESC`, multi-column sorting, sorting by aliases, `NULLS FIRST`/`NULLS LAST`)
+- **3.2** Limiting & Pagination (`LIMIT`, `OFFSET`, why `LIMIT` without `ORDER BY` is non-deterministic)
+- **3.3** Deduplicating Output (`DISTINCT`, single vs multi-column `DISTINCT`, `NULL` behavior)
+
+### Step 1: Overview
+- **(a) What is this topic?**  
+  `ORDER BY`, `LIMIT`/`OFFSET`, and `DISTINCT` control the **shape, order, and uniqueness** of your query's output: `ORDER BY` sorts rows ascending or descending, `LIMIT`/`OFFSET` slices the top or paginated rows, and `DISTINCT` removes duplicate rows from the final `SELECT` result.
+- **(b) What is its purpose?**  
+  Database tables have **no guaranteed row order** on disk — reading the same table twice without `ORDER BY` can return rows in different sequences. Meanwhile, raw tables often contain repeated values (like multiple orders from the same customer or duplicate event IDs). These clauses make outputs deterministic, readable, and deduplicated.
+- **(c) How Data Engineers use it daily:**  
+  - Inspecting the latest or highest-value records in a pipeline (`ORDER BY event_ts DESC LIMIT 10`).  
+  - Checking unique dimension values or counting distinct entities during data profiling (`SELECT DISTINCT source_system`).  
+  - Directly maps to **PySpark** `.orderBy(...)` / `.sort(...)`, `.limit(...)`, and `.distinct()` / `.dropDuplicates()` in Databricks!
+
+
+
+
 
 
 

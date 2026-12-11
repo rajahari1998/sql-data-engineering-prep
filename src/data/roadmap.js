@@ -158,8 +158,8 @@ export const ROADMAP_TOPICS = [
     id: 2,
     title: 'Basic Querying, Filtering & NULL Logic',
     shortTitle: 'SELECT, WHERE & NULLs',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (10/10)',
     summary: 'Choosing columns, filtering rows with comparison & logical operators, and handling SQL NULLs safely.',
     subtopics: [
       '2.1 SELECT, FROM, AS aliases & basic arithmetic',
@@ -182,22 +182,235 @@ export const ROADMAP_TOPICS = [
       interviewTip:
         'SQL uses 3-valued logic (TRUE, FALSE, UNKNOWN). Comparing col = NULL or col != NULL returns UNKNOWN — never TRUE — so WHERE silently drops NULL rows unless you explicitly write IS NULL or IS NOT NULL.',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'SELECT, FROM, WHERE & NULL Syntax',
+        syntax: `SELECT col1, col2 AS alias_name, col3 / col4 AS unit_val
+FROM table_name
+WHERE col1 >= 100
+  AND (col2 = 'A' OR col2 IS NULL)
+  AND col3 IN ('Pro', 'Enterprise')
+  AND col4 BETWEEN '2025-01-01' AND '2025-01-31'
+  AND col5 LIKE '%@domain.com';`,
+        note: 'AND binds tighter than OR (always use parentheses around OR). Never use = NULL or != NULL — always use IS NULL / IS NOT NULL.',
+      },
+      {
+        title: 'TIMESTAMP Ranges & LIKE Wildcards',
+        syntax: `WHERE event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 11:00:00'   -- half-open [start, end)
+  AND col LIKE 'abc%'                    -- % = 0+ chars
+  AND col LIKE '____ %';                 -- _ = exactly 1 char`,
+        note: 'Use >= start AND < end for timestamps (avoids BETWEEN midnight bugs). Both NULL LIKE and NULL NOT LIKE return UNKNOWN.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Clean Completed High-Value Orders (orders)',
+        description:
+          'Filters completed orders >= $100 and computes unit_revenue. Notice how CANCELLED, PENDING, and NULL status rows are filtered out at the WHERE step.',
+        sql: `SELECT order_id, customer_id, amount, quantity, amount / quantity AS unit_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+  AND amount >= 100;`,
+      },
+      {
+        title: 'Example 2 — Paid-Tier Audit with IS NULL, IN, LIKE & ()',
+        description:
+          'Finds Pro/Enterprise customers missing a city (IS NULL) or matching an enterprise email domain.',
+        sql: `SELECT customer_id, full_name, email, city, tier
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+  AND (city IS NULL OR email LIKE '%@cloudco.io');`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Active Compute Products (LeetCode Style)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return product_id, product_name, and unit_price for currently active products in the Compute category.',
+        optimizedSql: `SELECT
+    product_id,
+    product_name,
+    unit_price
+FROM products
+WHERE category = 'Compute'
+  AND is_active = TRUE;`,
+      },
+      {
+        title: 'Flag Large Orders (LeetCode Big Countries Pattern)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return order_id, order_date, and amount for orders with quantity >= 2 or amount >= 200.00.',
+        optimizedSql: `SELECT
+    order_id,
+    order_date,
+    amount
+FROM orders
+WHERE quantity >= 2
+   OR amount >= 200.00;`,
+      },
+      {
+        title: 'Customers Not Referred by ID 1 (NULL Trap)',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'Return customer_id and full_name for customers not referred by customer 1, ensuring NULL referred_by rows are included.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name
+FROM customers
+WHERE (referred_by <> 1 OR referred_by IS NULL);`,
+      },
+      {
+        title: 'Paid-Tier January Signups with Known City',
+        difficulty: 'Medium',
+        prompt:
+          'Return customer_id, full_name AS account_name, city, tier AS plan_tier, signup_date for Pro/Enterprise customers in Jan 2025 with non-null city.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name AS account_name,
+    city,
+    tier AS plan_tier,
+    signup_date
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+  AND signup_date BETWEEN '2025-01-01' AND '2025-01-31'
+  AND city IS NOT NULL;`,
+      },
+      {
+        title: 'Unresolved Orders & Unit Price Audit',
+        difficulty: 'Medium',
+        prompt:
+          'Return order_id, customer_id, amount, status, and amount / quantity AS unit_price_paid for all orders not COMPLETED (including NULL status).',
+        optimizedSql: `SELECT
+    order_id,
+    customer_id,
+    amount,
+    status,
+    amount / quantity AS unit_price_paid
+FROM orders
+WHERE (status <> 'COMPLETED' OR status IS NULL);`,
+      },
+      {
+        title: 'Bronze Clickstream Anomaly Audit (TIMESTAMP + LIKE)',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Find non-web raw_events from [09:00, 11:00) on 2025-02-20 whose event_type has leading/trailing space or equals CHECKOUT.',
+        optimizedSql: `SELECT
+    event_id,
+    customer_id,
+    event_type,
+    event_ts,
+    source_system
+FROM raw_events
+WHERE source_system <> 'web'
+  AND event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 11:00:00'
+  AND (
+        event_type LIKE ' %'
+     OR event_type LIKE '% '
+     OR event_type = 'CHECKOUT'
+  );`,
+      },
+      {
+        title: 'Bonus Drill 1: Non-.io Emails & 4-Letter First Names (LIKE % and _)',
+        difficulty: 'Medium',
+        prompt:
+          'Return customer_id, full_name, email for customers whose email does not end in .io and whose first name has exactly 4 letters.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name,
+    email
+FROM customers
+WHERE email NOT LIKE '%.io'
+  AND full_name LIKE '____ %';`,
+      },
+      {
+        title: 'Bonus Drill 2: Half-Open TIMESTAMP Batch Window + LIKE',
+        difficulty: 'Medium',
+        prompt:
+          'Pull event_id, event_type, event_ts from raw_events in [2025-02-20 09:10:00, 2025-02-20 10:15:00) where event_type starts with CHECK or ends with in.',
+        optimizedSql: `SELECT
+    event_id,
+    event_type,
+    event_ts
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:10:00'
+  AND event_ts <  '2025-02-20 10:15:00'
+  AND (
+        event_type LIKE 'CHECK%'
+     OR event_type LIKE '%in'
+  );`,
+      },
+      {
+        title: 'Targeted Order Audit (Precedence + NULL Trap)',
+        difficulty: 'Hard',
+        prompt:
+          'Return order_id, customer_id, amount, status for customers IN (1, 2, 3) where amount >= 200.00 or status is not COMPLETED (including NULL).',
+        optimizedSql: `SELECT
+    order_id,
+    customer_id,
+    amount,
+    status
+FROM orders
+WHERE customer_id IN (1, 2, 3)
+  AND (
+        amount >= 200.00
+     OR status <> 'COMPLETED'
+     OR status IS NULL
+  );`,
+      },
+      {
+        title: 'DE Data Contract Quarantine Query',
+        difficulty: 'Hard',
+        prompt:
+          'Quarantine orders breaking any of 4 rules: NULL status, CANCELLED with amount > 100, order_date < 2025-02-05 with quantity > 1, or non-positive amount/quantity.',
+        optimizedSql: `SELECT
+    order_id,
+    customer_id,
+    order_date,
+    quantity,
+    amount,
+    status
+FROM orders
+WHERE status IS NULL
+   OR (status = 'CANCELLED' AND amount > 100.00)
+   OR (order_date < '2025-02-05' AND quantity > 1)
+   OR amount <= 0
+   OR quantity <= 0;`,
+      },
+    ],
   },
   {
     id: 3,
     title: 'Sorting, Limiting & Unique Values',
     shortTitle: 'ORDER BY, LIMIT, DISTINCT',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Ordering outputs deterministically, slicing rows with LIMIT/OFFSET, and deduplicating outputs.',
     subtopics: [
       '3.1 ORDER BY (ASC/DESC, multi-column, aliases, NULLS FIRST/LAST)',
       '3.2 LIMIT & OFFSET (deterministic pagination)',
       '3.3 DISTINCT (single vs multi-column, NULL behavior)',
     ],
+    intro: {
+      whatIsIt:
+        'ORDER BY, LIMIT/OFFSET, and DISTINCT control the order, size, and uniqueness of your query output: ORDER BY sorts rows, LIMIT/OFFSET keeps only a slice of rows, and DISTINCT removes duplicate output rows.',
+      purpose:
+        'Tables in a database or data lake have no guaranteed row order on disk, and raw feeds frequently contain repeated values. These clauses make pipeline checks deterministic, paginated, and duplicate-free.',
+      deUsage: [
+        'Sampling latest or top-value records during pipeline debugging (ORDER BY event_ts DESC LIMIT 10).',
+        'Profiling unique categories, statuses, or source systems with SELECT DISTINCT.',
+        'Maps directly to PySpark .orderBy() / .sort(), .limit(), and .distinct() / .dropDuplicates() in Databricks.',
+      ],
+      beginnerAnalogy:
+        'Imagine sorting a stack of receipts by highest price first (ORDER BY), picking only the top 3 receipts (LIMIT 3), or listing each unique store name once without repeats (DISTINCT).',
+      interviewTip:
+        'In DE interviews, never write LIMIT without ORDER BY (otherwise results are random!), and remember that DISTINCT treats multiple NULLs as one single distinct value — not separate rows.',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 4,
