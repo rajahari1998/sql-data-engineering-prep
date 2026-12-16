@@ -593,6 +593,214 @@ WHERE status IS NULL
   - Checking unique dimension values or counting distinct entities during data profiling (`SELECT DISTINCT source_system`).  
   - Directly maps to **PySpark** `.orderBy(...)` / `.sort(...)`, `.limit(...)`, and `.distinct()` / `.dropDuplicates()` in Databricks!
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (`DISTINCT`, `ORDER BY`, `LIMIT`, `OFFSET`)
+```sql
+SELECT DISTINCT col1, col2 AS alias_name
+FROM table_name
+WHERE condition
+ORDER BY alias_name DESC NULLS LAST, col1 ASC
+LIMIT 5 OFFSET 0;
+```
+> **Key Rules:**
+> - **Execution Order So Far:** `FROM` → `WHERE` → `SELECT` (`DISTINCT`) → `ORDER BY` → `LIMIT`/`OFFSET`. Because `ORDER BY` runs *after* `SELECT`, you can sort by `SELECT` aliases (`alias_name`) — unlike `WHERE`!
+> - **`ASC` vs `DESC`:** `ASC` (smallest to largest / oldest to newest) is the default if omitted.
+> - **`NULL` Sort Order:** Postgres/Spark/Snowflake sort `NULL`s **last** on `ASC` and **first** on `DESC`; SQLite/MySQL sort `NULL`s **first** on `ASC` and **last** on `DESC`. Use **`NULLS FIRST` / `NULLS LAST`** (supported in Postgres, SQLite 3.30+, Snowflake, Spark SQL) to make it explicit!
+> - **`LIMIT` Without `ORDER BY`:** Non-deterministic — always pair `LIMIT` with `ORDER BY` (and a tie-breaker like `order_id ASC`).
+> - **`DISTINCT` Scope:** Applies to the **entire row combination** of selected columns (`SELECT DISTINCT a, b` deduplicates `(a, b)` pairs), and treats multiple `NULL`s as a **single** distinct value.
+
+#### Example 1 — Top 3 Highest Completed Orders with Tie-Breaker (`orders`)
+```sql
+SELECT
+    order_id,
+    customer_id,
+    order_date,
+    amount AS order_amount
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY order_amount DESC, order_date ASC
+LIMIT 3;
+```
+*DE Purpose:* Sorts completed orders by `order_amount` descending (using the `SELECT` alias!) and breaks ties by earliest `order_date`, returning only the top 3 records.
+
+#### Example 2 — Unique `(customer_id, source_system)` Pairs (`raw_events`)
+```sql
+SELECT DISTINCT
+    customer_id,
+    source_system
+FROM raw_events
+ORDER BY customer_id ASC, source_system ASC;
+```
+*DE Purpose:* Profiles which channels each active customer used while collapsing duplicate raw events (such as duplicate `event_id = 502` on `(2, 'mobile')`).
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 3) — Unique Ordering Customers
+- **Problem:** Return every unique `customer_id` from `orders`, sorted ascending.
+- **My Query & Cleaner Version:**
+```sql
+SELECT DISTINCT customer_id
+FROM orders
+ORDER BY customer_id ASC;
+```
+- **Why it is optimal:** Writing `ASC` explicitly makes sort direction unmistakable during code reviews, and selecting only `customer_id` minimizes the shuffle/hash-deduplication cost in distributed engines like Spark SQL.
+
+#### Q2 (Beginner — Pure Topic 3) — 3 Most Recent Customers (`ORDER BY` + Tie-Breaker + `LIMIT`)
+- **Problem:** Return `customer_id`, `full_name`, `signup_date` for the 3 newest customers, breaking same-date ties by smallest `customer_id`.
+- **My Query & Cleaner Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    signup_date
+FROM customers
+ORDER BY signup_date DESC, customer_id ASC
+LIMIT 3;
+```
+- **Why it is optimal:** Including `customer_id ASC` as a secondary sort key makes `LIMIT 3` 100% deterministic even when two customers share the exact same `signup_date`.
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1–3) — Paginated Active Product Catalog
+- **Problem:** Fetch Page 2 (`2` rows per page) of active products (`is_active = TRUE`) ordered by `unit_price DESC, product_id ASC`.
+- **My Query & Cleaner Version:**
+```sql
+SELECT
+    product_id,
+    product_name,
+    unit_price
+FROM products
+WHERE is_active = TRUE
+ORDER BY unit_price DESC, product_id ASC
+LIMIT 2 OFFSET 2;
+```
+- **DE Scaling Tip:** Pagination uses `OFFSET = (page_number - 1) * page_size`. At large scale (millions of rows), deep `OFFSET` scans and discards skipped rows — DE APIs prefer **keyset pagination** (`WHERE unit_price < last_seen_price ... LIMIT 2`).
+
+#### Q4 (Medium — Cumulative Topics 1–3) — Unique Customer-Product Pairs (`DISTINCT`)
+- **Problem:** Return every unique `(customer_id, product_id)` pair for `'COMPLETED'` orders, sorted by `customer_id ASC, product_id ASC`.
+- **My Query & Cleaner Version:**
+```sql
+SELECT DISTINCT
+    customer_id,
+    product_id
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY customer_id ASC, product_id ASC;
+```
+- **Why it is optimal:** `WHERE` filters out non-completed rows *before* `SELECT DISTINCT` deduplicates the `(customer_id, product_id)` pairs, avoiding unnecessary hash/sort work in Spark/warehouses.
+
+#### Q5 (Medium — Cumulative Topics 1–3) — Customer Directory with `NULLS LAST`
+- **Problem:** Return `customer_id`, `full_name`, `city`, `tier` for `'Pro'` and `'Enterprise'` customers sorted by `city ASC` with `NULL`s at the bottom, breaking ties by `customer_id ASC`.
+- **My Query:**
+```sql
+SELECT 
+    customer_id,
+    full_name,
+    city,
+    tier    
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY city ASC NULLs LAST, customer_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    city,
+    tier
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY city ASC NULLS LAST, customer_id ASC;
+```
+- **DE Portability Note:** `NULLS LAST` works natively in PostgreSQL, Snowflake, SQLite 3.30+, and Databricks/Spark SQL (`.asc_nulls_last()`). In MySQL (which lacks `NULLS LAST`), use `ORDER BY city IS NULL ASC, city ASC, customer_id ASC`.
+
+#### Q6 (Medium–Hard — Cumulative Topics 1–3) — Top 2 Non-Cancelled Unit-Price Orders
+- **Problem:** Return `order_id`, `status`, `amount`, `quantity`, and `amount / quantity AS unit_price` for the top 2 non-cancelled orders (keeping `NULL` status rows), ordered by `unit_price DESC, order_id ASC`.
+- **My Query:**
+```sql
+SELECT 
+    order_id,
+    status,
+    amount,
+    quantity,
+    amount/quantity AS unit_price    
+FROM orders
+WHERE status <> 'CANCELLED' OR status IS NULL
+ORDER BY unit_price DESC, order_id ASC LIMIT 2;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    status,
+    amount,
+    quantity,
+    amount / quantity AS unit_price
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+ORDER BY unit_price DESC, order_id ASC
+LIMIT 2;
+```
+- **Why it is better:** Wraps `(status <> 'CANCELLED' OR status IS NULL)` in parentheses to protect against future `AND` filters, puts `LIMIT 2` on its own line, and highlights that `ORDER BY` can reference the `unit_price` alias because `ORDER BY` executes after `SELECT`.
+
+#### Q7 (Hard — Cumulative Topics 1–3) — 2nd-Highest Distinct Completed Order Amount
+- **Problem:** Find the 2nd-highest distinct `amount` among `'COMPLETED'` orders, labeled `second_highest_amount`.
+- **My Query:**
+```sql
+SELECT DISTINCT
+     amount AS second_highest_amount 
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY amount DESC LIMIT 1 OFFSET 1;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT DISTINCT
+    amount AS second_highest_amount
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY amount DESC
+LIMIT 1 OFFSET 1;
+```
+- **DE Interview Note:** `DISTINCT` ensures tied top values (`400.00`, `400.00`) collapse to one row before `OFFSET 1` skips the top value. *(Follow-up edge case: if fewer than 2 distinct amounts exist, `LIMIT 1 OFFSET 1` returns 0 rows — we'll see how subqueries/windows handle returning `NULL` in Topics 10 & 13.)*
+
+#### Q8 (Hard — Cumulative Topics 1–3) — Deduplicated Micro-Batch Event Feed
+- **Problem:** Pull distinct `(event_id, customer_id, event_type, event_ts, source_system)` from `raw_events` for non-web events in `[2025-02-20 09:00:00, 2025-02-20 11:00:00)`, sorted by `event_ts DESC, event_id ASC`.
+- **My Query & Cleaner Version:**
+```sql
+SELECT DISTINCT
+    event_id,
+    customer_id,
+    event_type,
+    event_ts,
+    source_system
+FROM raw_events
+WHERE source_system <> 'web'
+  AND event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 11:00:00'
+ORDER BY event_ts DESC, event_id ASC;
+```
+- **DE Best-Practice Note:** Explicitly naming columns in `SELECT DISTINCT` (instead of `SELECT DISTINCT *`) prevents schema evolution (e.g., adding an `ingested_at` timestamp later) from silently breaking deduplication. Remember `DISTINCT` collapses *identical* rows; when duplicate IDs carry different timestamps, we use `ROW_NUMBER()` (Topics 13–15).
+
+---
+
+## Topic 4: Aggregations & Grouping (`GROUP BY`, `HAVING`)
+
+### Subtopics
+- **4.1** Aggregate Functions (`COUNT(*)`, `COUNT(col)`, `COUNT(DISTINCT col)`, `SUM`, `AVG`, `MIN`, `MAX` — and how each handles `NULL`)
+- **4.2** Grouping (`GROUP BY` single & multi-column rules, non-aggregated column rule)
+- **4.3** Filtering Groups (`HAVING` vs `WHERE` — pre-group row filter vs post-group bucket filter)
+
+### Step 1: Overview
+- **(a) What is this topic?**  
+  SQL **Aggregations** (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`) compress many rows into single summary numbers, **`GROUP BY`** splits rows into category buckets so aggregates are computed once per bucket, and **`HAVING`** filters out entire group buckets after aggregation.
+- **(b) What is its purpose?**  
+  Raw transaction or event logs contain thousands or billions of individual rows, whereas stakeholders, dashboards, and Gold warehouse tables need **business metrics per group** — such as total revenue per customer, daily order counts, or average spend per tier — while ignoring `NULL` traps in `COUNT` and `AVG`.
+- **(c) How Data Engineers use it daily:**  
+  - Building **Gold layer summary tables** (e.g., `daily_revenue_by_category`, `orders_per_customer`).  
+  - Running pipeline reconciliation & data-quality checks (`COUNT(*)`, `COUNT(DISTINCT order_id)` to verify zero duplicates or missing rows after ingestion).  
+  - Maps directly to **PySpark** `.groupBy(...).agg(count(...), sum(...))` and **Databricks** SQL aggregation pipelines!
+
 
 
 

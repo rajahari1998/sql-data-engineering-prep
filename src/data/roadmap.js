@@ -385,8 +385,8 @@ WHERE status IS NULL
     id: 3,
     title: 'Sorting, Limiting & Unique Values',
     shortTitle: 'ORDER BY, LIMIT, DISTINCT',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (8/8)',
     summary: 'Ordering outputs deterministically, slicing rows with LIMIT/OFFSET, and deduplicating outputs.',
     subtopics: [
       '3.1 ORDER BY (ASC/DESC, multi-column, aliases, NULLS FIRST/LAST)',
@@ -408,22 +408,183 @@ WHERE status IS NULL
       interviewTip:
         'In DE interviews, never write LIMIT without ORDER BY (otherwise results are random!), and remember that DISTINCT treats multiple NULLs as one single distinct value — not separate rows.',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'ORDER BY, LIMIT/OFFSET & DISTINCT Syntax',
+        syntax: `SELECT DISTINCT col1, col2 AS alias_name
+FROM table_name
+WHERE condition
+ORDER BY alias_name DESC NULLS LAST, col1 ASC
+LIMIT 5 OFFSET 0;`,
+        note: 'Execution order: FROM -> WHERE -> SELECT (DISTINCT) -> ORDER BY -> LIMIT. Always pair LIMIT with ORDER BY + a tie-breaker so results are deterministic.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Top 3 Highest Completed Orders (orders)',
+        description:
+          'Sorts completed orders by alias order_amount DESC, breaks ties by order_date ASC, and slices the top 3 rows.',
+        sql: `SELECT
+    order_id,
+    customer_id,
+    order_date,
+    amount AS order_amount
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY order_amount DESC, order_date ASC
+LIMIT 3;`,
+      },
+      {
+        title: 'Example 2 — Unique Customer & Source Pairs (raw_events)',
+        description:
+          'Uses multi-column SELECT DISTINCT to collapse duplicate raw events and profile unique (customer_id, source_system) pairs.',
+        sql: `SELECT DISTINCT
+    customer_id,
+    source_system
+FROM raw_events
+ORDER BY customer_id ASC, source_system ASC;`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Unique Ordering Customers (Article Views I Pattern)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return every unique customer_id that appears in orders, sorted ascending.',
+        optimizedSql: `SELECT DISTINCT customer_id
+FROM orders
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: '3 Most Recent Customers with Tie-Breaker',
+        difficulty: 'Beginner',
+        prompt:
+          'Return customer_id, full_name, and signup_date for the 3 newest customers, breaking ties by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name,
+    signup_date
+FROM customers
+ORDER BY signup_date DESC, customer_id ASC
+LIMIT 3;`,
+      },
+      {
+        title: 'Paginated Active Product Catalog (Page 2)',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'Fetch Page 2 (2 items/page) of active products ordered by unit_price DESC, product_id ASC.',
+        optimizedSql: `SELECT
+    product_id,
+    product_name,
+    unit_price
+FROM products
+WHERE is_active = TRUE
+ORDER BY unit_price DESC, product_id ASC
+LIMIT 2 OFFSET 2;`,
+      },
+      {
+        title: 'Unique Completed Customer-Product Pairs',
+        difficulty: 'Medium',
+        prompt:
+          'Return every distinct (customer_id, product_id) pair from COMPLETED orders sorted by customer_id ASC, product_id ASC.',
+        optimizedSql: `SELECT DISTINCT
+    customer_id,
+    product_id
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY customer_id ASC, product_id ASC;`,
+      },
+      {
+        title: 'Customer Directory with Explicit NULLS LAST',
+        difficulty: 'Medium',
+        prompt:
+          'Return customer_id, full_name, city, tier for Pro/Enterprise customers sorted by city ASC with NULLs last, tie-breaking by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name,
+    city,
+    tier
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY city ASC NULLS LAST, customer_id ASC;`,
+      },
+      {
+        title: 'Top 2 Non-Cancelled Unit-Price Orders',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Return order_id, status, amount, quantity, amount / quantity AS unit_price for top 2 non-cancelled orders (keeping NULL status), sorted by unit_price DESC, order_id ASC.',
+        optimizedSql: `SELECT
+    order_id,
+    status,
+    amount,
+    quantity,
+    amount / quantity AS unit_price
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+ORDER BY unit_price DESC, order_id ASC
+LIMIT 2;`,
+      },
+      {
+        title: '2nd-Highest Distinct Completed Order Amount',
+        difficulty: 'Hard',
+        prompt:
+          'Find the 2nd-highest distinct order amount among COMPLETED orders, aliased as second_highest_amount.',
+        optimizedSql: `SELECT DISTINCT
+    amount AS second_highest_amount
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY amount DESC
+LIMIT 1 OFFSET 1;`,
+      },
+      {
+        title: 'Deduplicated Micro-Batch Event Feed',
+        difficulty: 'Hard',
+        prompt:
+          'Pull distinct non-web raw_events in [2025-02-20 09:00:00, 2025-02-20 11:00:00) sorted by event_ts DESC, event_id ASC.',
+        optimizedSql: `SELECT DISTINCT
+    event_id,
+    customer_id,
+    event_type,
+    event_ts,
+    source_system
+FROM raw_events
+WHERE source_system <> 'web'
+  AND event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 11:00:00'
+ORDER BY event_ts DESC, event_id ASC;`,
+      },
+    ],
   },
   {
     id: 4,
     title: 'Aggregations & Grouping',
     shortTitle: 'GROUP BY & HAVING',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Summarizing metrics with COUNT, SUM, AVG, MIN, MAX and filtering groups with HAVING.',
     subtopics: [
       '4.1 COUNT(*), COUNT(col), COUNT(DISTINCT), SUM, AVG, MIN, MAX',
       '4.2 GROUP BY (single & multi-column grouping rules)',
       '4.3 HAVING vs WHERE (post-group vs pre-group filtering)',
     ],
+    intro: {
+      whatIsIt:
+        'SQL Aggregations (COUNT, SUM, AVG, MIN, MAX) compress multiple rows into summary metrics, GROUP BY organizes rows into category buckets so each bucket produces one summary row, and HAVING filters out entire group buckets after aggregation.',
+      purpose:
+        'Raw logs and order tables hold millions of granular rows, whereas Gold warehouse tables and dashboards need rollups — like total revenue per customer, daily order counts, or average spend per tier — while avoiding silent NULL miscounts in COUNT and AVG.',
+      deUsage: [
+        'Building Gold summary tables (daily_revenue_by_category, orders_per_customer).',
+        'Running pipeline data-quality reconciliation (COUNT(*) vs COUNT(DISTINCT order_id) to catch duplicate loads).',
+        'Maps directly to PySpark .groupBy(...).agg(count(...), sum(...)) in Databricks.',
+      ],
+      beginnerAnalogy:
+        'Imagine sorting receipts into separate piles by customer (GROUP BY), adding up the total cash in each pile (SUM), and keeping only piles totaling over $200 (HAVING).',
+      interviewTip:
+        'COUNT(*) counts every row including NULLs, while COUNT(col) and AVG(col) skip NULLs! Also, never put a row-level filter inside HAVING if it belongs in WHERE — filtering rows in WHERE before grouping is much faster.',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 5,

@@ -20,8 +20,8 @@ An interactive, beginner-friendly SQL learning studio and visual step-by-step qu
 |---|---|---|
 | 1 | RDBMS, Schemas, Data Types & Keys | Completed (5/5 Practice) |
 | 2 | Basic Querying, Filtering & `NULL` Logic | Completed (10/10 Practice) |
-| 3 | Sorting, Limiting & Unique Values | In Progress (Step 1) |
-| 4 | Aggregations & Grouping | Upcoming |
+| 3 | Sorting, Limiting & Unique Values | Completed (8/8 Practice) |
+| 4 | Aggregations & Grouping | In Progress (Step 1) |
 | 5 | Conditional Logic, NULL Defaults & Type Casting | Upcoming |
 | 6 | String & Numeric Functions | Upcoming |
 | 7 | Date & Timestamp Functions | Upcoming |
