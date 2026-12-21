@@ -22,8 +22,8 @@ An interactive, beginner-friendly SQL learning studio and visual step-by-step qu
 | 2 | Basic Querying, Filtering & `NULL` Logic | Completed (10/10 Practice) |
 | 3 | Sorting, Limiting & Unique Values | Completed (8/8 Practice) |
 | 4 | Aggregations & Grouping | Completed (8/8 Practice) |
-| 5 | Conditional Logic, NULL Defaults & Type Casting | In Progress (Step 1) |
-| 6 | String & Numeric Functions | Upcoming |
+| 5 | Conditional Logic, NULL Defaults & Type Casting | Completed (8/8 Practice) |
+| 6 | String & Numeric Functions | In Progress (Step 1) |
 | 7 | Date & Timestamp Functions | Upcoming |
 | 8 | Core Relational Joins | Upcoming |
 | 9 | Advanced Joins & Cardinality | Upcoming |

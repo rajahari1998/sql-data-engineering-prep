@@ -757,8 +757,8 @@ ORDER BY clean_events DESC, customer_id ASC;`,
     id: 5,
     title: 'Conditional Logic, NULL Defaults & Type Casting',
     shortTitle: 'CASE, COALESCE & CAST',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (8/8)',
     summary: 'Bucketing values, pivoting rows to metric columns, safe defaults, and type casting.',
     subtopics: [
       '5.1 CASE WHEN ... THEN ... ELSE ... END',
@@ -781,21 +781,221 @@ ORDER BY clean_events DESC, customer_id ASC;`,
       interviewTip:
         'Always include ELSE 0 (or be aware NULL is returned when ELSE is omitted!), guard every division with NULLIF(denominator, 0), and master conditional aggregation — it shows up in over half of DataLemur/StrataScratch medium SQL interviews.',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'CASE WHEN, COALESCE, NULLIF & CAST Syntax',
+        syntax: `SELECT
+    CASE
+        WHEN cond_1 THEN 'Label A'
+        WHEN cond_2 THEN 'Label B'
+        ELSE 'Other' -- Omitting ELSE returns NULL
+    END AS segment,
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) AS completed_rev,
+    COALESCE(nullable_col, 'Unknown')                          AS clean_col,
+    numerator / NULLIF(denominator, 0)                         AS safe_ratio,
+    CAST(col AS DECIMAL(10, 2))                                AS casted_val
+FROM table_name;`,
+        note: 'CASE stops at the first TRUE branch. Always guard divisions with NULLIF(denom, 0) and avoid integer division via CAST(... AS REAL) or 100.0 *.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Clean Customer Segments & COALESCE (customers)',
+        description:
+          'Replaces NULL cities with Unknown via COALESCE, maps tiers to business segments via CASE WHEN, and casts IDs to TEXT.',
+        sql: `SELECT
+    customer_id,
+    full_name,
+    COALESCE(city, 'Unknown') AS clean_city,
+    CASE
+        WHEN tier = 'Enterprise' THEN 'VIP'
+        WHEN tier = 'Pro'        THEN 'Paid'
+        ELSE 'Standard'
+    END AS segment,
+    CAST(customer_id AS TEXT) AS customer_key_str
+FROM customers
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Example 2 — Single-Pass Pivoted Revenue & Completion % (orders)',
+        description:
+          'Pivots order statuses into side-by-side KPI columns and guards completion_pct against divide-by-zero with NULLIF.',
+        sql: `SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END)               AS completed_revenue,
+    SUM(CASE WHEN status <> 'COMPLETED' OR status IS NULL THEN 1 ELSE 0 END) AS non_completed_orders,
+    100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0)                                                AS completion_pct
+FROM orders
+GROUP BY customer_id
+ORDER BY completed_revenue DESC, customer_id ASC;`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Order Size Bucketing (CASE WHEN)',
+        difficulty: 'Beginner',
+        prompt:
+          'Tag every order as Large (>= 200), Medium (100 to <200), or Small (< 100) sorted by order_id ASC.',
+        optimizedSql: `SELECT
+    order_id,
+    amount,
+    CASE
+        WHEN amount >= 200.00 THEN 'Large'
+        WHEN amount >= 100.00 THEN 'Medium'
+        ELSE 'Small'
+    END AS order_size
+FROM orders
+ORDER BY order_id ASC;`,
+      },
+      {
+        title: 'Standardize Order Statuses (COALESCE + CASE)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return order_id, clean_status (NULL -> UNCONFIRMED), and is_finalized (Yes for COMPLETED/CANCELLED, No otherwise), sorted by order_id ASC.',
+        optimizedSql: `SELECT
+    order_id,
+    COALESCE(status, 'UNCONFIRMED') AS clean_status,
+    CASE
+        WHEN status IN ('COMPLETED', 'CANCELLED') THEN 'Yes'
+        ELSE 'No'
+    END AS is_finalized
+FROM orders
+ORDER BY order_id ASC;`,
+      },
+      {
+        title: 'Conditional Pivot of Order Counts',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'Pivot orders by customer_id into completed_orders, cancelled_orders, and other_orders (including NULL), sorted by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)                 AS completed_orders,
+    SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END)                 AS cancelled_orders,
+    SUM(CASE WHEN status IN ('COMPLETED', 'CANCELLED') THEN 0 ELSE 1 END) AS other_orders
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Web vs Non-Web Channel Events (DataLemur Viewership)',
+        difficulty: 'Medium',
+        prompt:
+          'Return a single-row summary of clean raw_events (no leading/trailing space) comparing web_events vs non_web_events (mobile/api).',
+        optimizedSql: `SELECT
+    SUM(CASE WHEN source_system = 'web' THEN 1 ELSE 0 END)              AS web_events,
+    SUM(CASE WHEN source_system IN ('mobile', 'api') THEN 1 ELSE 0 END) AS non_web_events
+FROM raw_events
+WHERE event_type NOT LIKE ' %'
+  AND event_type NOT LIKE '% ';`,
+      },
+      {
+        title: 'Product Completion Rate % (NULLIF + Float Division)',
+        difficulty: 'Medium',
+        prompt:
+          'For each product_id in orders, compute total_orders, completed_orders, and completion_rate_pct protected from integer division and divide-by-zero.',
+        optimizedSql: `SELECT
+    product_id,
+    COUNT(*)                                              AS total_orders,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_orders,
+    100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0)                             AS completion_rate_pct
+FROM orders
+GROUP BY product_id
+ORDER BY completion_rate_pct DESC, product_id ASC;`,
+      },
+      {
+        title: 'Grouping by CASE Price Tiers',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Bucket COMPLETED orders into High (>=200) vs Standard (<200) using CASE inside both SELECT and GROUP BY, sorted by total_revenue DESC.',
+        optimizedSql: `SELECT
+    CASE
+        WHEN amount >= 200.00 THEN 'High (>=200)'
+        ELSE 'Standard (<200)'
+    END         AS price_tier,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY
+    CASE
+        WHEN amount >= 200.00 THEN 'High (>=200)'
+        ELSE 'Standard (<200)'
+    END
+ORDER BY total_revenue DESC;`,
+      },
+      {
+        title: 'Recognized vs At-Risk Revenue Alert (HAVING + NULL)',
+        difficulty: 'Hard',
+        prompt:
+          'Group orders by customer_id computing recognized_revenue, at_risk_revenue, and non_completed_count; keep customers with recognized_revenue > 330 or at_risk_revenue > 150.',
+        optimizedSql: `SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) AS recognized_revenue,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE amount END) AS at_risk_revenue,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE 1 END)      AS non_completed_count
+FROM orders
+GROUP BY customer_id
+HAVING SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) > 330.00
+    OR SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE amount END) > 150.00
+ORDER BY recognized_revenue DESC, customer_id ASC;`,
+      },
+      {
+        title: 'Silver Contract Audit Summary (CASE Priority + GROUP BY)',
+        difficulty: 'Hard',
+        prompt:
+          'Classify every row in orders by priority (Missing Status -> High-Value Cancelled -> Early Bulk Order -> Clean) and aggregate row_count & total_amount.',
+        optimizedSql: `SELECT
+    CASE
+        WHEN status IS NULL THEN 'Missing Status'
+        WHEN status = 'CANCELLED' AND amount > 100.00 THEN 'High-Value Cancelled'
+        WHEN order_date < '2025-02-05' AND quantity > 1 THEN 'Early Bulk Order'
+        ELSE 'Clean'
+    END         AS audit_status,
+    COUNT(*)    AS row_count,
+    SUM(amount) AS total_amount
+FROM orders
+GROUP BY
+    CASE
+        WHEN status IS NULL THEN 'Missing Status'
+        WHEN status = 'CANCELLED' AND amount > 100.00 THEN 'High-Value Cancelled'
+        WHEN order_date < '2025-02-05' AND quantity > 1 THEN 'Early Bulk Order'
+        ELSE 'Clean'
+    END
+ORDER BY row_count DESC, audit_status ASC;`,
+      },
+    ],
   },
   {
     id: 6,
     title: 'String & Numeric Functions',
     shortTitle: 'Strings & Numerics',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Standardizing messy raw text and handling rounding & integer-division traps.',
     subtopics: [
       '6.1 TRIM, LOWER/UPPER, LENGTH, SUBSTRING, REPLACE, CONCAT, SPLIT_PART',
       '6.2 ROUND, CEIL/FLOOR, ABS, MOD & integer division traps',
     ],
+    intro: {
+      whatIsIt:
+        'String and Numeric functions clean, parse, and adjust text and numbers row-by-row: TRIM removes extra spaces, LOWER/UPPER standardize casing, SUBSTRING/REPLACE/CONCAT reshape strings, and ROUND/CEIL/FLOOR/ABS/MOD handle exact numerical math.',
+      purpose:
+        'Raw upstream feeds often arrive with inconsistent spaces (" page_view " vs "CHECKOUT"), mixed casing, emails needing domain parsing, and long decimal ratios like 33.333333 that must be rounded cleanly for Gold reports.',
+      deUsage: [
+        'Standardizing dirty Bronze text (LOWER(TRIM(event_type))) so GROUP BY and JOINs do not split identical entities.',
+        'Formatting Gold KPI ratios (ROUND(..., 2)) and extracting email domains or codes.',
+        'Maps directly to PySpark functions trim(), lower(), upper(), substring(), split(), round(), ceil(), floor(), and abs().',
+      ],
+      beginnerAnalogy:
+        'Think of String functions like spell-checking and trimming messy handwritten labels before filing them, and Numeric functions like rounding a $33.333... calculator result to clean cents ($33.33).',
+      interviewTip:
+        'Always TRIM and LOWER/UPPER text before grouping or joining dirty ingestion columns, and remember that any string function on NULL returns NULL (not an empty string!).',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 7,

@@ -1082,6 +1082,322 @@ ORDER BY clean_events DESC, customer_id ASC;
   - Building **conditional KPI tables** in Gold (`SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END)`) — saving multiple scans/joins!  
   - Maps directly to **PySpark** `when(...).otherwise(...)`, `coalesce(...)`, and `.cast(...)` in Databricks!
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (`CASE WHEN`, `COALESCE`, `NULLIF`, `CAST`)
+```sql
+SELECT
+    -- 1. Conditional Classification
+    CASE
+        WHEN condition_1 THEN 'Label A'
+        WHEN condition_2 THEN 'Label B'
+        ELSE 'Other'                    -- Omitting ELSE returns NULL!
+    END AS bucket_label,
+
+    -- 2. Conditional Aggregation (SQL Pivoting)
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) AS completed_rev,
+    COUNT(CASE WHEN status IS NULL THEN 1 END)                 AS null_status_rows,
+
+    -- 3. NULL Defaults & Divide-by-Zero Guard
+    COALESCE(nullable_col, 'Unknown')                          AS clean_col,
+    numerator / NULLIF(denominator, 0)                         AS safe_ratio,
+
+    -- 4. Type Casting
+    CAST(int_col AS DECIMAL(10, 2))                            AS decimal_val
+FROM table_name;
+```
+> **Key Rules:**
+> - **Short-Circuit Order in `CASE`:** SQL stops at the **first** `WHEN` that evaluates to `TRUE` — always put stricter conditions first!
+> - **Omitted `ELSE` Returns `NULL`:** Useful inside `COUNT(CASE WHEN ... THEN 1 END)` (since `COUNT` skips `NULL`s!), whereas inside `SUM(...)` you should usually write `ELSE 0` so an empty group returns `0` instead of `NULL`.
+> - **`COALESCE(a, b, c)`:** Returns the first non-`NULL` argument from left to right.
+> - **`NULLIF(a, b)`:** Returns `NULL` if `a = b`, otherwise `a` — so `x / NULLIF(y, 0)` safely evaluates to `NULL` instead of crashing the pipeline on division by zero!
+> - **`CAST(x AS type)`:** Converts values cleanly (`CAST(1 AS REAL)` or `1.0 * x` avoids integer-division truncation like `1 / 2 = 0`).
+
+#### Example 1 — Clean Customer Dimension Buckets (`customers`)
+```sql
+SELECT
+    customer_id,
+    full_name,
+    COALESCE(city, 'Unknown') AS clean_city,
+    CASE
+        WHEN tier = 'Enterprise' THEN 'VIP'
+        WHEN tier = 'Pro'        THEN 'Paid'
+        ELSE 'Standard'
+    END AS segment,
+    CAST(customer_id AS TEXT) AS customer_key_str
+FROM customers
+ORDER BY customer_id ASC;
+```
+*DE Purpose:* Replaces `NULL` cities (`Liam Carter` → `'Unknown'`), maps plan tiers into clean reporting segments, and demonstrates explicit type casting.
+
+#### Example 2 — Single-Pass Pivoted Revenue & Completion Rate (`orders`)
+```sql
+SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END)                  AS completed_revenue,
+    SUM(CASE WHEN status <> 'COMPLETED' OR status IS NULL THEN 1 ELSE 0 END)    AS non_completed_orders,
+    100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0)                                                   AS completion_pct
+FROM orders
+GROUP BY customer_id
+ORDER BY completed_revenue DESC, customer_id ASC;
+```
+*DE Purpose:* Computes completed revenue, unresolved order counts (including `NULL` status), and safe percentage conversion in **one table scan** using `SUM(CASE WHEN ...)`, `100.0 *` float promotion, and `NULLIF(COUNT(*), 0)`.
+
+#### Deep-Dive Note: Topic 5 `NULL` Handling (`COALESCE`, `NULLIF`, `CASE` Traps)
+- **`COALESCE(val, fallback)`:** Replaces `NULL` with a clean default (`COALESCE(status, 'UNCONFIRMED')`). Both arguments must share compatible data types (`COALESCE(amount, 0)` works; `COALESCE(amount, 'N/A')` fails in Postgres/Spark without `CAST`).
+- **`NULLIF(a, b)`:** Returns `NULL` when `a = b`, preventing divide-by-zero crashes (`amount / NULLIF(quantity, 0)`).
+- **`CASE` `NULL` Trap:** Never write `CASE status WHEN NULL THEN ...` (it silently tests `status = NULL`, which is always `UNKNOWN`!). Always write `CASE WHEN status IS NULL THEN ...`.
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 5) — Order Size Bucketing (`CASE WHEN`)
+- **Problem:** Tag each order in `orders` as `'Large'` (`>= 200`), `'Medium'` (`100` to `< 200`), or `'Small'` (`< 100`), sorted by `order_id ASC`.
+- **My Query:**
+```sql
+SELECT
+     order_id,
+     amount,
+     CASE
+          WHEN amount >= 200 THEN 'Large'
+          WHEN amount >= 100 AND amount < 200 THEN 'Medium'
+          WHEN amount < 100 THEN 'Small'
+     END AS order_size
+FROM orders
+ORDER BY order_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    amount,
+    CASE
+        WHEN amount >= 200.00 THEN 'Large'
+        WHEN amount >= 100.00 THEN 'Medium'
+        ELSE 'Small'
+    END AS order_size
+FROM orders
+ORDER BY order_id ASC;
+```
+- **Why it is better:** Uses `CASE`'s top-down short-circuiting so `WHEN amount >= 100.00` doesn't need to repeat `AND amount < 200`, and replaces the last `WHEN` with `ELSE 'Small'` so nothing accidentally falls out as `NULL`.
+
+#### Q2 (Beginner — Pure Topic 5) — Standardize Statuses (`COALESCE` + `CASE`)
+- **Problem:** Return `order_id`, `clean_status` (`NULL` → `'UNCONFIRMED'`), and `is_finalized` (`'Yes'` for `'COMPLETED'`/`'CANCELLED'`, `'No'` otherwise including `NULL`), sorted by `order_id ASC`.
+- **My Query:**
+```sql
+SELECT
+     order_id,
+     COALESCE(status, 'UNCONFIRMED') AS clean_status,
+     CASE
+          WHEN (status = 'COMPLETED' OR status = 'CANCELLED') THEN 'Yes'
+          ELSE 'No'
+     END AS is_finalized
+FROM orders
+ORDER BY order_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    order_id,
+    COALESCE(status, 'UNCONFIRMED') AS clean_status,
+    CASE
+        WHEN status IN ('COMPLETED', 'CANCELLED') THEN 'Yes'
+        ELSE 'No'
+    END AS is_finalized
+FROM orders
+ORDER BY order_id ASC;
+```
+- **Why it is better:** `IN ('COMPLETED', 'CANCELLED')` is shorter and easier to extend than repeating `status = ... OR status = ...`. Notice that for `1008` (`NULL`), `NULL IN (...)` evaluates to `UNKNOWN`, so `ELSE 'No'` handles `NULL` safely!
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1–5) — Conditional Pivot of Order Counts
+- **Problem:** Pivot `orders` by `customer_id` into `completed_orders`, `cancelled_orders`, and `other_orders` (including `PENDING` and `NULL`), sorted by `customer_id ASC`.
+- **My Query (removed stray `)` after `IS NULL`):**
+```sql
+SELECT
+     customer_id,
+     SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_orders,
+     SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_orders,
+     SUM(CASE WHEN status NOT IN ('COMPLETED', 'CANCELLED') OR status IS NULL THEN 1 ELSE 0 END) AS other_orders
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)                  AS completed_orders,
+    SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END)                  AS cancelled_orders,
+    SUM(CASE WHEN status IN ('COMPLETED', 'CANCELLED') THEN 0 ELSE 1 END)  AS other_orders
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id ASC;
+```
+- **Why it is better:** Inverting `other_orders` to `WHEN status IN ('COMPLETED', 'CANCELLED') THEN 0 ELSE 1` handles `'PENDING'` **and** `NULL` in one compact condition without needing `OR status IS NULL`! Also remembers the golden rule: `SUM(CASE ... ELSE 0)` beats `COUNT(CASE ... ELSE 0)` because `COUNT` counts `0` as non-null.
+
+#### Q4 (Medium — Cumulative Topics 1–5) — Web vs Non-Web Channel Events (DataLemur Viewership Pattern)
+- **Problem:** Single-row summary of clean `raw_events` (excluding leading/trailing spaces in `event_type`) comparing `web_events` vs `non_web_events` (`mobile`/`api`).
+- **My Query (corrected `source_system` spelling):**
+```sql
+SELECT
+     SUM(CASE WHEN source_system = 'web' THEN 1 ELSE 0 END) AS web_events,
+     SUM(CASE WHEN source_system <> 'web' THEN 1 ELSE 0 END) AS non_web_events
+FROM raw_events
+WHERE event_type NOT LIKE '% '
+  AND event_type NOT LIKE ' %';
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    SUM(CASE WHEN source_system = 'web' THEN 1 ELSE 0 END)             AS web_events,
+    SUM(CASE WHEN source_system IN ('mobile', 'api') THEN 1 ELSE 0 END) AS non_web_events
+FROM raw_events
+WHERE event_type NOT LIKE ' %'
+  AND event_type NOT LIKE '% ';
+```
+- **Why it is better:** Using `IN ('mobile', 'api')` explicitly targets the intended non-web channels (safer if `NULL` or unknown systems appear later), and notice how omitting `GROUP BY` collapses the whole table into 1 clean summary row!
+
+#### Q5 (Medium — Cumulative Topics 1–5) — Product Completion Rate % (`NULLIF` + Float Division)
+- **Problem:** For each `product_id` in `orders`, return `total_orders`, `completed_orders`, and `completion_rate_pct` (`0.0`–`100.0`) protected against integer truncation and divide-by-zero, sorted by `completion_rate_pct DESC, product_id ASC`.
+- **My Query:**
+```sql
+SELECT
+     product_id,
+     COUNT(*) AS total_orders,
+     SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_orders,
+     (100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)) / NULLIF(COUNT(*), 0) AS completion_rate_pct 
+FROM orders
+GROUP BY product_id
+ORDER BY completion_rate_pct DESC, product_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    product_id,
+    COUNT(*)                                               AS total_orders,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)  AS completed_orders,
+    100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0)                              AS completion_rate_pct
+FROM orders
+GROUP BY product_id
+ORDER BY completion_rate_pct DESC, product_id ASC;
+```
+- **Key Lessons Logged:** (1) Never reuse a `SELECT` alias inside the same `SELECT` list; (2) `NULLIF(denom, 0)` turns `0` into `NULL` to prevent crashes; (3) `100.0 *` prevents `integer / integer = 0` truncation. *(In Topic 11 CTEs, we'll learn how to avoid repeating the `SUM(CASE ...)` expression!)*
+
+#### Q6 (Medium–Hard — Cumulative Topics 1–5) — Grouping by a `CASE` Bucket Expression
+- **Problem:** Bucket `'COMPLETED'` orders into `'High (>=200)'` vs `'Standard (<200)'`, returning `price_tier`, `order_count`, and `total_revenue`, sorted by `total_revenue DESC`.
+- **My Query:**
+```sql
+SELECT
+     CASE
+          WHEN amount >= 200.00 THEN 'High (>=200)'
+          WHEN amount < 200.00 THEN 'Standard (<200)'
+     END AS price_tier,
+     COUNT(*) AS order_count,
+     SUM(amount) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY 
+     CASE
+          WHEN amount >= 200.00 THEN 'High (>=200)'
+          WHEN amount < 200.00 THEN 'Standard (<200)'
+     END
+ORDER BY total_revenue DESC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    CASE
+        WHEN amount >= 200.00 THEN 'High (>=200)'
+        ELSE 'Standard (<200)'
+    END         AS price_tier,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY
+    CASE
+        WHEN amount >= 200.00 THEN 'High (>=200)'
+        ELSE 'Standard (<200)'
+    END
+ORDER BY total_revenue DESC;
+```
+- **Why it is better:** Using `ELSE 'Standard (<200)'` relies cleanly on `CASE`'s top-down evaluation instead of repeating `amount < 200.00`. Repeating the `CASE ... END` inside `GROUP BY` ensures compatibility with PostgreSQL and Snowflake (until we simplify with CTEs in Topic 11).
+
+#### Q7 (Hard — Cumulative Topics 1–5) — Recognized vs At-Risk Revenue (`HAVING` + `NULL` Trap)
+- **Problem:** Group `orders` by `customer_id`, compute `recognized_revenue`, `at_risk_revenue` (non-completed including `NULL`), and `non_completed_count`, keeping customers with `recognized_revenue > 330.00` OR `at_risk_revenue > 150.00`.
+- **My Query:**
+```sql
+SELECT
+     customer_id,
+     SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) AS recognized_revenue,
+     SUM(CASE WHEN status <> 'COMPLETED' OR status IS NULL THEN amount ELSE 0 END) AS at_risk_revenue,     
+     SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE 1 END) AS non_completed_count
+FROM orders
+GROUP BY customer_id
+HAVING 
+     SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) > 330.00 
+     OR SUM(CASE WHEN status <> 'COMPLETED' OR status IS NULL THEN amount ELSE 0 END) > 150.00
+ORDER BY recognized_revenue DESC, customer_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) AS recognized_revenue,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE amount END) AS at_risk_revenue,
+    SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE 1 END)      AS non_completed_count
+FROM orders
+GROUP BY customer_id
+HAVING SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END) > 330.00
+    OR SUM(CASE WHEN status = 'COMPLETED' THEN 0 ELSE amount END) > 150.00
+ORDER BY recognized_revenue DESC, customer_id ASC;
+```
+- **Why it is better:** Using `WHEN status = 'COMPLETED' THEN 0 ELSE amount END` (or `COALESCE(status, 'UNCONFIRMED') <> 'COMPLETED'`) keeps `at_risk_revenue` and `non_completed_count` consistent and eliminates `NULL` omission bugs in both `SELECT` and `HAVING`.
+
+#### Q8 (Hard — Cumulative Topics 1–5) — Silver Audit Summary (`CASE` Priority + `GROUP BY`)
+- **Problem:** Classify all `orders` rows by priority (`Missing Status` → `High-Value Cancelled` → `Early Bulk Order` → `Clean`), returning `audit_status`, `row_count`, and `total_amount`, sorted by `row_count DESC, audit_status ASC`.
+- **My Query & Optimal Version:**
+```sql
+SELECT
+    CASE
+        WHEN status IS NULL THEN 'Missing Status'
+        WHEN status = 'CANCELLED' AND amount > 100.00 THEN 'High-Value Cancelled'
+        WHEN order_date < '2025-02-05' AND quantity > 1 THEN 'Early Bulk Order'
+        ELSE 'Clean'
+    END         AS audit_status,
+    COUNT(*)    AS row_count,
+    SUM(amount) AS total_amount
+FROM orders
+GROUP BY
+    CASE
+        WHEN status IS NULL THEN 'Missing Status'
+        WHEN status = 'CANCELLED' AND amount > 100.00 THEN 'High-Value Cancelled'
+        WHEN order_date < '2025-02-05' AND quantity > 1 THEN 'Early Bulk Order'
+        ELSE 'Clean'
+    END
+ORDER BY row_count DESC, audit_status ASC;
+```
+- **DE Best-Practice Note:** Putting `WHEN status IS NULL` first guarantees missing statuses are tagged cleanly before any string/date checks, and repeating the `CASE ... END` inside `GROUP BY` ensures portability across PostgreSQL, Snowflake, and SQLite (until CTEs simplify it in Topic 11).
+
+---
+
+## Topic 6: String & Numeric Functions
+
+### Subtopics
+- **6.1** String Cleaning (`TRIM`/`LTRIM`/`RTRIM`, `LOWER`/`UPPER`, `LENGTH`, `SUBSTRING`/`SUBSTR`, `REPLACE`, `CONCAT`/`||`, `SPLIT_PART`)
+- **6.2** Numeric Functions (`ROUND`, `CEIL`/`FLOOR`, `ABS`, `MOD`, and integer-division traps)
+
+### Step 1: Overview
+- **(a) What is this topic?**  
+  SQL **String & Numeric Functions** clean, standardize, and reshape text and numerical values row-by-row inside queries — stripping stray spaces (`TRIM`), normalizing capitalization (`LOWER`/`UPPER`), extracting substrings or email domains (`SUBSTRING`, `SPLIT_PART`), and rounding or adjusting metrics (`ROUND`, `CEIL`, `FLOOR`, `ABS`).
+- **(b) What is its purpose?**  
+  Real-world raw data arrives messy: clickstream events come in with extra spaces and mixed casing (`' page_view '` vs `'CHECKOUT'`), emails need domain extraction, and KPI percentages like `33.333333` need clean rounding (`ROUND(..., 2)`) before dashboards or downstream joins ever touch them.
+- **(c) How Data Engineers use it daily:**  
+  - **Bronze → Silver Standardization:** Cleaning dirty strings (`LOWER(TRIM(event_type))`) so `GROUP BY` and `JOIN`s don't treat `'login'` and `' LOGIN '` as two separate values!  
+  - **Financial & Telemetry Math:** Rounding percentages/revenue (`ROUND`), computing modulo buckets (`MOD`), and extracting IDs or domains from URLs/emails.  
+  - **PySpark & Databricks Mapping:** Maps directly to `pyspark.sql.functions` (`trim`, `lower`, `upper`, `substring`, `split`, `round`, `ceil`, `floor`, `abs`)!
+
 
 
 
