@@ -559,8 +559,8 @@ ORDER BY event_ts DESC, event_id ASC;`,
     id: 4,
     title: 'Aggregations & Grouping',
     shortTitle: 'GROUP BY & HAVING',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (8/8)',
     summary: 'Summarizing metrics with COUNT, SUM, AVG, MIN, MAX and filtering groups with HAVING.',
     subtopics: [
       '4.1 COUNT(*), COUNT(col), COUNT(DISTINCT), SUM, AVG, MIN, MAX',
@@ -582,16 +582,183 @@ ORDER BY event_ts DESC, event_id ASC;`,
       interviewTip:
         'COUNT(*) counts every row including NULLs, while COUNT(col) and AVG(col) skip NULLs! Also, never put a row-level filter inside HAVING if it belongs in WHERE — filtering rows in WHERE before grouping is much faster.',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'Aggregations, GROUP BY & HAVING Syntax',
+        syntax: `SELECT
+    group_col,
+    COUNT(*)               AS total_rows,
+    COUNT(nullable_col)    AS non_null_rows,
+    COUNT(DISTINCT id_col) AS unique_ids,
+    SUM(metric_col)        AS total_val,
+    AVG(metric_col)        AS avg_val
+FROM table_name
+WHERE row_filter          -- Runs BEFORE grouping
+GROUP BY group_col
+HAVING SUM(metric_col) > 300 -- Runs AFTER grouping
+ORDER BY total_val DESC;`,
+        note: 'COUNT(*) includes NULLs; COUNT(col) & AVG(col) skip NULLs! Every non-aggregated SELECT column must appear in GROUP BY.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — High-Revenue Completed Customers (orders)',
+        description:
+          'Filters COMPLETED rows in WHERE, groups into per-customer buckets, and drops buckets <= $330 in HAVING.',
+        sql: `SELECT
+    customer_id,
+    COUNT(*) AS total_orders,
+    SUM(amount) AS total_revenue,
+    AVG(amount) AS avg_order_value
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+HAVING SUM(amount) > 330.00
+ORDER BY total_revenue DESC;`,
+      },
+      {
+        title: 'Example 2 — Bronze Event Reconciliation (raw_events)',
+        description:
+          'Compares COUNT(*) vs COUNT(DISTINCT event_id) per source_system to spot duplicate ingestion streams on mobile.',
+        sql: `SELECT
+    source_system,
+    COUNT(*) AS raw_event_rows,
+    COUNT(DISTINCT event_id) AS unique_events,
+    MIN(event_ts) AS first_seen_ts,
+    MAX(event_ts) AS last_seen_ts
+FROM raw_events
+GROUP BY source_system
+ORDER BY raw_event_rows DESC;`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Customer Order Count & Total Amount',
+        difficulty: 'Beginner',
+        prompt:
+          'Return customer_id, order_count, and total_amount for every customer across all orders regardless of status.',
+        optimizedSql: `SELECT
+    customer_id,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_amount
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Duplicate Event Detection (GROUP BY + HAVING)',
+        difficulty: 'Beginner',
+        prompt:
+          'Find every event_id in raw_events appearing more than once, along with row_count.',
+        optimizedSql: `SELECT
+    event_id,
+    COUNT(*) AS row_count
+FROM raw_events
+GROUP BY event_id
+HAVING COUNT(*) > 1
+ORDER BY row_count DESC, event_id ASC;`,
+      },
+      {
+        title: 'City Completeness Audit (COUNT(*) vs COUNT(col))',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'For each tier in customers, return total_customers and customers_with_city (non-null city count), sorted by tier ASC.',
+        optimizedSql: `SELECT
+    tier,
+    COUNT(*)    AS total_customers,
+    COUNT(city) AS customers_with_city
+FROM customers
+GROUP BY tier
+ORDER BY tier ASC;`,
+      },
+      {
+        title: 'Top Purchasing Customer by Units (LeetCode Pattern)',
+        difficulty: 'Medium',
+        prompt:
+          'Find the single customer_id with the highest total quantity across COMPLETED orders, breaking ties by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    SUM(quantity) AS total_units
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+ORDER BY total_units DESC, customer_id ASC
+LIMIT 1;`,
+      },
+      {
+        title: 'February Order Summary by Product & Status',
+        difficulty: 'Medium',
+        prompt:
+          'For February 2025 orders, return product_id, status, order_count, and total_amount grouped by (product_id, status), sorted by product_id ASC, status ASC NULLS LAST.',
+        optimizedSql: `SELECT
+    product_id,
+    status,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_amount
+FROM orders
+WHERE order_date >= '2025-02-01'
+  AND order_date <  '2025-03-01'
+GROUP BY product_id, status
+ORDER BY product_id ASC, status ASC NULLS LAST;`,
+      },
+      {
+        title: 'Multi-Product Loyal Customers (COUNT(DISTINCT) + HAVING)',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Among COMPLETED orders, find customer_ids with >= 2 distinct products, returning customer_id, distinct_products, total_spent sorted DESC.',
+        optimizedSql: `SELECT
+    customer_id,
+    COUNT(DISTINCT product_id) AS distinct_products,
+    SUM(amount)                AS total_spent
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+HAVING COUNT(DISTINCT product_id) >= 2
+ORDER BY total_spent DESC, customer_id ASC;`,
+      },
+      {
+        title: 'High-Demand Non-Cancelled Products (NULL Trap + HAVING)',
+        difficulty: 'Hard',
+        prompt:
+          'Among non-cancelled orders (keeping NULL status), return product_id, order_count, avg_amount for products with >= 2 orders and AVG(amount) >= 100.00.',
+        optimizedSql: `SELECT
+    product_id,
+    COUNT(*)    AS order_count,
+    AVG(amount) AS avg_amount
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY product_id
+HAVING COUNT(*) >= 2
+   AND AVG(amount) >= 100.00
+ORDER BY avg_amount DESC, product_id ASC;`,
+      },
+      {
+        title: 'Clean Telemetry Engagement Rollup',
+        difficulty: 'Hard',
+        prompt:
+          'From raw_events in [09:00, 12:00) on 2025-02-20 excluding leading/trailing space event_types, group by customer_id with >= 2 clean events.',
+        optimizedSql: `SELECT
+    customer_id,
+    COUNT(*)                      AS clean_events,
+    COUNT(DISTINCT source_system) AS distinct_sources,
+    MAX(event_ts)                 AS last_event_ts
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 12:00:00'
+  AND event_type NOT LIKE ' %'
+  AND event_type NOT LIKE '% '
+GROUP BY customer_id
+HAVING COUNT(*) >= 2
+ORDER BY clean_events DESC, customer_id ASC;`,
+      },
+    ],
   },
   {
     id: 5,
     title: 'Conditional Logic, NULL Defaults & Type Casting',
     shortTitle: 'CASE, COALESCE & CAST',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Bucketing values, pivoting rows to metric columns, safe defaults, and type casting.',
     subtopics: [
       '5.1 CASE WHEN ... THEN ... ELSE ... END',
@@ -599,6 +766,24 @@ ORDER BY event_ts DESC, event_id ASC;`,
       '5.3 COALESCE() & NULLIF() (divide-by-zero protection)',
       '5.4 CAST(x AS type) & safe conversions',
     ],
+    intro: {
+      whatIsIt:
+        'CASE WHEN works like if/elif/else inside SQL queries, COALESCE replaces NULLs with safe fallback values, NULLIF prevents divide-by-zero errors, and CAST converts values from one data type to another.',
+      purpose:
+        'Raw data arrives messy — missing NULL fields, text-formatted numbers/dates, zero denominators, and row values that stakeholders want pivoted into side-by-side KPI columns in a single pass.',
+      deUsage: [
+        'Cleaning Bronze -> Silver schemas with CAST(raw_val AS DECIMAL(10,2)), COALESCE(city, \'Unknown\'), and NULLIF(denom, 0).',
+        'Computing conditional KPIs in Gold (SUM(CASE WHEN status = \'COMPLETED\' THEN amount ELSE 0 END)).',
+        'Maps directly to PySpark when(...).otherwise(...), coalesce(...), and .cast(...) in Databricks.',
+      ],
+      beginnerAnalogy:
+        'Think of CASE WHEN as labeling packages Small / Medium / Large by weight, COALESCE as stamping "Unknown" on blank address lines, and CAST as converting text "120" into a real calculator number 120.',
+      interviewTip:
+        'Always include ELSE 0 (or be aware NULL is returned when ELSE is omitted!), guard every division with NULLIF(denominator, 0), and master conditional aggregation — it shows up in over half of DataLemur/StrataScratch medium SQL interviews.',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 6,

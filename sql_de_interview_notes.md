@@ -801,6 +801,287 @@ ORDER BY event_ts DESC, event_id ASC;
   - Running pipeline reconciliation & data-quality checks (`COUNT(*)`, `COUNT(DISTINCT order_id)` to verify zero duplicates or missing rows after ingestion).  
   - Maps directly to **PySpark** `.groupBy(...).agg(count(...), sum(...))` and **Databricks** SQL aggregation pipelines!
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP BY`, `HAVING`)
+```sql
+SELECT
+    group_col_1,
+    COUNT(*)                AS total_rows,
+    COUNT(nullable_col)     AS non_null_rows,
+    COUNT(DISTINCT id_col)  AS unique_ids,
+    SUM(metric_col)         AS total_val,
+    AVG(metric_col)         AS avg_val,
+    MIN(metric_col)         AS min_val,
+    MAX(metric_col)         AS max_val
+FROM table_name
+WHERE row_level_condition          -- Runs BEFORE grouping
+GROUP BY group_col_1
+HAVING SUM(metric_col) > 300       -- Runs AFTER grouping
+ORDER BY total_val DESC;
+```
+> **Key Rules:**
+> - **Execution Order:** `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`.
+> - **`COUNT(*)` vs `COUNT(col)` vs `AVG(col)` (`NULL` Trap!):**
+>   - `COUNT(*)` counts **every row**, even if all columns are `NULL`.
+>   - `COUNT(col)`, `SUM(col)`, `AVG(col)`, `MIN(col)`, `MAX(col)` **ignore `NULL`s**! *(So `AVG(col)` divides only by the non-null count — NOT total row count!)*
+> - **The Golden `GROUP BY` Rule:** Every non-aggregated column in `SELECT` **must** appear in `GROUP BY` (otherwise SQL cannot know which row's value to display for the bucket!).
+> - **`WHERE` vs `HAVING`:** Filter individual rows in `WHERE` (before grouping — faster and reduces memory), and filter aggregated metrics (`SUM(...) > ...`, `COUNT(*) > 1`) in `HAVING` (after grouping).
+
+#### Example 1 — High-Revenue Completed Customers (`orders`)
+```sql
+SELECT
+    customer_id,
+    COUNT(*)    AS total_orders,
+    SUM(amount) AS total_revenue,
+    AVG(amount) AS avg_order_value
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+HAVING SUM(amount) > 330.00
+ORDER BY total_revenue DESC;
+```
+*DE Purpose:* Filters out `CANCELLED`/`PENDING`/`NULL` orders *before* grouping in `WHERE`, groups by `customer_id`, drops customer `2` (`$325.00`) in `HAVING`, and keeps top customers `6` (`$400.00`) and `1` (`$335.00`).
+
+#### Example 2 — Bronze Event Reconciliation (`raw_events`)
+```sql
+SELECT
+    source_system,
+    COUNT(*)                 AS raw_event_rows,
+    COUNT(DISTINCT event_id) AS unique_events,
+    MIN(event_ts)            AS first_seen_ts,
+    MAX(event_ts)            AS last_seen_ts
+FROM raw_events
+GROUP BY source_system
+ORDER BY raw_event_rows DESC;
+```
+*DE Purpose:* Compares total ingested rows (`COUNT(*)`) vs distinct IDs (`COUNT(DISTINCT event_id)`) per `source_system`, immediately flagging duplicate events arriving from `mobile` (`3` raw rows vs `2` unique events).
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 4) — Customer Order Count & Total Amount
+- **Problem:** Return `customer_id`, `order_count`, and `total_amount` across all orders regardless of `status`.
+- **My Query:**
+```sql
+SELECT
+     customer_id,
+     count(*) AS order_count,
+     SUM(amount) AS total_amount
+FROM orders
+GROUP BY customer_id ;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_amount
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id ASC;
+```
+- **Why it is better:** Uppercases `COUNT(*)` consistently and adds `ORDER BY customer_id ASC` so the output order is deterministic across database engines and Spark executors.
+
+#### Doubt Note: How `GROUP BY`, `COUNT(*)`, and `SUM()` Work
+- **Analogy:** Sorting receipts into separate baskets per customer (`GROUP BY`), then counting slips (`COUNT(*)`) and adding totals (`SUM`) inside each basket.
+- **`GROUP BY` vs `DISTINCT`:** `DISTINCT` discards duplicates; `GROUP BY` **packs all matching rows into 1 bucket per unique value** so `COUNT(*)`, `SUM()`, etc. can measure them before collapsing each bucket into 1 row.
+- **`GROUP BY` without `HAVING`:** Totally valid (used whenever you want *all* buckets, like Q1). **`HAVING` without `GROUP BY`:** Practically always pair `HAVING` *with* `GROUP BY`.
+- **DE `NULL` Rules:** `COUNT(*)` counts every row (even with `NULL`s); `SUM(col)` / `COUNT(col)` / `AVG(col)` skip `NULL`s; if the `GROUP BY` column itself has `NULL`s, all `NULL`s collapse into **one `NULL` bucket**. Every non-aggregated `SELECT` column must appear in `GROUP BY`.
+
+#### Q2 (Beginner — Pure Topic 4) — Duplicate `event_id` Detection (`GROUP BY` + `HAVING`)
+- **Problem:** Find every `event_id` in `raw_events` appearing more than once, along with `row_count`.
+- **My Query (corrected alias `row_count` + `;`):**
+```sql
+SELECT
+     event_id,
+     COUNT(*) AS row_count
+FROM raw_events
+GROUP BY event_id
+HAVING COUNT(*) > 1;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    event_id,
+    COUNT(*) AS row_count
+FROM raw_events
+GROUP BY event_id
+HAVING COUNT(*) > 1
+ORDER BY row_count DESC, event_id ASC;
+```
+- **Why it is better:** Adds deterministic ordering (`ORDER BY row_count DESC, event_id ASC`) so the worst duplicate spikes appear right at the top of Data Quality alert reports. Note also why `HAVING COUNT(*) > 1` uses `COUNT(*)` instead of the `row_count` alias: `HAVING` executes **before** `SELECT`, so `row_count` does not exist yet when `HAVING` runs!
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1–4) — `city` Completeness Audit (`COUNT(*)` vs `COUNT(col)`)
+- **Problem:** For each `tier` in `customers`, return `total_customers` (`COUNT(*)`) and `customers_with_city` (`COUNT(city)`), sorted by `tier ASC`.
+- **My Query & Optimal Version:**
+```sql
+SELECT
+    tier,
+    COUNT(*)    AS total_customers,
+    COUNT(city) AS customers_with_city
+FROM customers
+GROUP BY tier
+ORDER BY tier ASC;
+```
+- **DE Interview Insight:** `COUNT(*)` counts every row in the bucket, while `COUNT(city)` skips `NULL`s — allowing single-pass Data Quality completeness audits without dropping rows in `WHERE`.
+
+#### Q4 (Medium — Cumulative Topics 1–4) — Top Purchasing Customer by Total Units
+- **Problem:** Find the single `customer_id` with the highest `SUM(quantity)` across `'COMPLETED'` orders (tie-break `customer_id ASC`).
+- **My Query:**
+```sql
+SELECT
+     customer_id,
+     SUM(quantity) AS total_units
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+ORDER BY total_units DESC, customer_id ASC LIMIT 1;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    SUM(quantity) AS total_units
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+ORDER BY total_units DESC, customer_id ASC
+LIMIT 1;
+```
+- **Why it is better:** Puts `LIMIT 1` on its own line for readability. *(DE Follow-up Note: `LIMIT 1` returns one winner; when interviews ask for **all** tied winners, we'll use `RANK()` / `DENSE_RANK()` in Topic 13.)*
+
+#### Strategy Note: The 4-Question "SQL Cracking Formula"
+1. **Where does the data live?** → `FROM`
+2. **Which individual rows get dropped BEFORE counting?** → `WHERE`
+3. **What goes on each "Lego cup" (look for *"per..."* / *"by..."* / *"for each..."*)?** → `GROUP BY`
+4. **What goes on each cup's output (`SELECT`) + filter cups (`HAVING`) + sort (`ORDER BY`)?**
+
+#### Q5 (Medium — Cumulative Topics 1–4) — February Summary by Product & Status
+- **Problem:** For February 2025 orders, group by `(product_id, status)` returning `order_count` and `total_amount`, sorted by `product_id ASC, status ASC NULLS LAST`.
+- **My Query:**
+```sql
+SELECT
+     product_id,
+     status,
+     COUNT(*) AS order_count,
+     SUM(amount) AS total_amount
+FROM orders
+WHERE order_date >= '2025-02-01' AND order_date <= '2025-02-28'
+GROUP BY product_id, status
+ORDER BY product_id ASC, status ASC NULLS LAST;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    product_id,
+    status,
+    COUNT(*)    AS order_count,
+    SUM(amount) AS total_amount
+FROM orders
+WHERE order_date >= '2025-02-01'
+  AND order_date <  '2025-03-01'
+GROUP BY product_id, status
+ORDER BY product_id ASC, status ASC NULLS LAST;
+```
+- **Why it is better:** Using `< '2025-03-01'` (instead of `<= '2025-02-28'`) automatically handles leap years (Feb 29) and works even if `order_date` is later upgraded to a `TIMESTAMP`. Also notice `(20, NULL)` appears cleanly at the bottom of `product_id = 20` thanks to `NULLS LAST`!
+
+#### Q6 (Medium–Hard — Cumulative Topics 1–4) — Multi-Product Loyal Customers (`COUNT(DISTINCT)` + `HAVING`)
+- **Problem:** Among `'COMPLETED'` orders, find `customer_id`s who purchased at least `2` distinct `product_id`s, returning `customer_id`, `distinct_products`, and `total_spent`, sorted by `total_spent DESC`.
+- **My Query (corrected `product_id` spelling):**
+```sql
+SELECT
+     customer_id,
+     COUNT(DISTINCT product_id) AS distinct_products,
+     SUM(amount) AS total_spent
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+HAVING COUNT(DISTINCT product_id) >= 2
+ORDER BY total_spent DESC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    customer_id,
+    COUNT(DISTINCT product_id) AS distinct_products,
+    SUM(amount)                AS total_spent
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY customer_id
+HAVING COUNT(DISTINCT product_id) >= 2
+ORDER BY total_spent DESC, customer_id ASC;
+```
+- **Why it is better:** Adds `customer_id ASC` as a deterministic tie-breaker if two customers ever tie on `total_spent`. Repeating `COUNT(DISTINCT product_id)` inside `HAVING` (instead of the `distinct_products` alias) works in 100% of SQL warehouses including PostgreSQL and Snowflake.
+
+#### Q7 (Hard — Cumulative Topics 1–4) — High-Demand Non-Cancelled Products (`NULL` Trap + Multi-`HAVING`)
+- **Problem:** Among non-cancelled orders (keeping `NULL` status rows), group by `product_id`, keeping products with `COUNT(*) >= 2` AND `AVG(amount) >= 100.00`, sorted by `avg_amount DESC`.
+- **My Query:**
+```sql
+SELECT
+     product_id,
+     COUNT(*) As order_count,
+     AVG(amount) AS avg_amount
+FROM orders
+WHERE status <> 'CANCELLED' OR status IS NULL
+GROUP BY product_id
+HAVING COUNT(*) >= 2 AND  AVG(amount) >= 100
+ORDER BY avg_amount DESC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    product_id,
+    COUNT(*)    AS order_count,
+    AVG(amount) AS avg_amount
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY product_id
+HAVING COUNT(*) >= 2
+   AND AVG(amount) >= 100.00
+ORDER BY avg_amount DESC, product_id ASC;
+```
+- **Why it is better:** Wraps `(status <> 'CANCELLED' OR status IS NULL)` in parentheses for safety, formats `AS` and `AND` cleanly, and adds `product_id ASC` as a deterministic tie-breaker. Notice how excluding `status IS NULL` would have dropped row `1008` (`$45.00`), falsely raising product `20`'s average from `$90.00` to `$112.50`!
+
+#### Q8 (Hard — Cumulative Topics 1–4) — Clean Telemetry Engagement Rollup
+- **Problem:** From `raw_events` in `[2025-02-20 09:00:00, 2025-02-20 12:00:00)`, drop rows with leading/trailing spaces in `event_type`, group by `customer_id`, keep customers with `>= 2` clean events, and return `customer_id`, `clean_events`, `distinct_sources`, `last_event_ts` sorted by `clean_events DESC, customer_id ASC`.
+- **My Query & Optimal Version:**
+```sql
+SELECT
+    customer_id,
+    COUNT(*)                      AS clean_events,
+    COUNT(DISTINCT source_system) AS distinct_sources,
+    MAX(event_ts)                 AS last_event_ts
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 12:00:00'
+  AND event_type NOT LIKE ' %'
+  AND event_type NOT LIKE '% '
+GROUP BY customer_id
+HAVING COUNT(*) >= 2
+ORDER BY clean_events DESC, customer_id ASC;
+```
+- **DE Best-Practice Note:** Filtering dirty whitespace rows in `WHERE` *before* `GROUP BY` prevents customer `2` (`502`, `502`, `503`) from falsely passing `HAVING COUNT(*) >= 2`. *(Later in Topic 6, `WHERE event_type = TRIM(event_type)` expresses this check even more concisely.)*
+
+---
+
+## Topic 5: Conditional Logic, NULL Defaults & Type Casting (`CASE WHEN`, `COALESCE`, `NULLIF`, `CAST`)
+
+### Subtopics
+- **5.1** `CASE WHEN ... THEN ... ELSE ... END` (Bucketing, multi-branch logic, `NULL` traps inside `CASE`)
+- **5.2** Conditional Aggregation & SQL Pivoting (`SUM(CASE WHEN ... THEN 1 ELSE 0 END)`, row-to-column metrics)
+- **5.3** `NULL`-Safe Helpers (`COALESCE()` defaults, `NULLIF()` divide-by-zero protection)
+- **5.4** Type Casting (`CAST(x AS type)`, `::` shorthand, dirty-data casting awareness)
+
+### Step 1: Overview
+- **(a) What is this topic?**  
+  These are SQL's **row-level transformation and safety expressions**: **`CASE WHEN`** acts like `if / elif / else` inside a query to classify or pivot data, **`COALESCE`** swaps `NULL`s for clean default values, **`NULLIF`** prevents division-by-zero crashes, and **`CAST`** converts values from one data type to another (e.g., text `'2025-02-01'` to `DATE`).
+- **(b) What is its purpose?**  
+  Raw source systems rarely match clean reporting categories: statuses arrive as `NULL`, string numbers arrive as `VARCHAR`, denominators can be `0`, and stakeholders often want side-by-side columns like `completed_revenue` vs `cancelled_revenue` in a single table scan.
+- **(c) How Data Engineers use it daily:**  
+  - Writing Bronze → Silver cleaning transformations (`CAST(raw_amount AS DECIMAL(10,2))`, `COALESCE(city, 'Unknown')`, `NULLIF(clicks, 0)`).  
+  - Building **conditional KPI tables** in Gold (`SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END)`) — saving multiple scans/joins!  
+  - Maps directly to **PySpark** `when(...).otherwise(...)`, `coalesce(...)`, and `.cast(...)` in Databricks!
+
 
 
 
