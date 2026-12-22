@@ -1398,6 +1398,283 @@ ORDER BY row_count DESC, audit_status ASC;
   - **Financial & Telemetry Math:** Rounding percentages/revenue (`ROUND`), computing modulo buckets (`MOD`), and extracting IDs or domains from URLs/emails.  
   - **PySpark & Databricks Mapping:** Maps directly to `pyspark.sql.functions` (`trim`, `lower`, `upper`, `substring`, `split`, `round`, `ceil`, `floor`, `abs`)!
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (`TRIM`, `LOWER`/`UPPER`, `LENGTH`, `SUBSTR`/`SUBSTRING`, `REPLACE`, `CONCAT`/`||`, `ROUND`, `ABS`, `MOD`)
+```sql
+SELECT
+    -- 1. String Cleaning & Parsing
+    LOWER(TRIM(dirty_text))                AS clean_text,
+    UPPER(col)                             AS upper_text,
+    LENGTH(col)                            AS char_len,
+    SUBSTR(col, 1, 4)                      AS first_4_chars,       -- 1-based index!
+    REPLACE(col, '_', ' ')                 AS spaced_text,
+    first_name || ' (' || tier || ')'      AS label,               -- CONCAT(a, b) in MySQL/Postgres/Spark
+    SPLIT_PART(email, '@', 2)              AS domain_pg_spark,     -- Postgres/Snowflake/Spark; SQLite: SUBSTR(email, INSTR(email, '@') + 1)
+
+    -- 2. Numeric Functions
+    ROUND(100.0 * num / NULLIF(den, 0), 2) AS rounded_pct,
+    CEIL(4.2), FLOOR(4.8), ABS(-15),
+    MOD(id, 2)                             AS is_odd_pg_mysql      -- id % 2 in SQLite/Postgres
+FROM table_name;
+```
+> **Key Rules:**
+> - **1-Based Indexing in SQL:** Unlike Python (`0`-based), SQL `SUBSTR(str, start, length)` / `SUBSTRING(...)` starts counting characters at **`1`**!
+> - **`NULL` Propagation:** Almost every string/numeric function returns **`NULL`** if its input is `NULL` (`LOWER(NULL)` → `NULL`; `city || ' India'` → `NULL` when `city` is `NULL`!). Wrap nullable strings with `COALESCE(city, 'Unknown')` before concatenating!
+> - **`ROUND` & Integer Division:** Always multiply by `100.0` or `CAST` to `DECIMAL`/`REAL` *inside* `ROUND(...)` — `ROUND(1 / 3, 2)` evaluates `1 / 3 = 0` first and returns `0`!
+
+#### Example 1 — Bronze → Silver Event Standardization (`raw_events`)
+```sql
+SELECT
+    LOWER(TRIM(event_type))  AS clean_event_type,
+    COUNT(*)                 AS raw_rows,
+    COUNT(DISTINCT event_id) AS unique_events
+FROM raw_events
+GROUP BY LOWER(TRIM(event_type))
+ORDER BY raw_rows DESC, clean_event_type ASC;
+```
+*DE Purpose:* Strips leading/trailing whitespace (`' page_view '` → `'page_view'`) and normalizes casing (`'CHECKOUT'` → `'checkout'`) before grouping so downstream metrics don't fragment across dirty string variants.
+
+#### Example 2 — Rounded Product Average & Completion Rate (`orders`)
+```sql
+SELECT
+    product_id,
+    COUNT(*)              AS total_orders,
+    ROUND(AVG(amount), 2) AS avg_order_amount,
+    ROUND(
+        100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                     AS completion_rate_pct
+FROM orders
+GROUP BY product_id
+ORDER BY completion_rate_pct DESC, product_id ASC;
+```
+*DE Purpose:* Formats noisy floating-point averages (`33.3333...` → `33.3`) and order values cleanly to 1 or 2 decimal places for Gold reporting tables.
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 6) — Clean Event Type Formatting (`TRIM` + `LOWER` + `LENGTH`)
+- **Problem:** Return `event_id`, `clean_event_type` (trimmed & lowercased), and `char_length` (trimmed length) for all rows in `raw_events`, sorted by `event_id ASC`.
+- **My Query:**
+```sql
+SELECT
+     event_id,
+     LOWER(TRIM(event_type)) AS clean_event_type,
+     Length(TRIM(event_type)) AS char_length 
+FROM raw_events
+ORDER BY event_id ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    event_id,
+    LOWER(TRIM(event_type))  AS clean_event_type,
+    LENGTH(TRIM(event_type)) AS char_length
+FROM raw_events
+ORDER BY event_id ASC;
+```
+- **Why it is better:** Uppercases `LENGTH` consistently. Calling `LENGTH(TRIM(event_type))` (without redundant `LOWER` inside `LENGTH`) saves an extra string transform per row while correctly stripping stray spaces before counting (`' page_view '` → `9`).
+
+#### Q2 (Beginner — Pure Topic 6) — Customer Display Labels (`UPPER` + `||` + `COALESCE`)
+- **Problem:** Format `customer_label` as `<UPPERCASE FULL NAME> (<city>)` with `'Unknown'` for `NULL` cities, sorted by `customer_id ASC`.
+- **My Query & Optimal Version:**
+```sql
+SELECT
+    customer_id,
+    UPPER(full_name) || ' (' || COALESCE(city, 'Unknown') || ')' AS customer_label
+FROM customers
+ORDER BY customer_id ASC;
+```
+- **DE Portability Note:** `||` propagates `NULL` (`'A' || NULL = NULL`), whereas `CONCAT('A', NULL)` turns `NULL` into `''` in Postgres/MySQL/Spark — either way, `COALESCE(city, 'Unknown')` guarantees `'LIAM CARTER (Unknown)'` everywhere!
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1–6) — Active Category Pricing & Spread (`ROUND`)
+- **Problem:** Among active products (`is_active = TRUE`), group by `category` returning `active_products`, `avg_price` (2 decimals), and `price_spread` (`MAX - MIN` rounded to 2 decimals), sorted by `avg_price DESC, category ASC`.
+- **My Query:**
+```sql
+SELECT
+     category,
+     COUNT(*) AS active_products,
+     ROUND(AVG(unit_price),2) AS avg_price,
+     ROUND((MAX(unit_price) - MIN(unit_price)), 2) AS price_spread
+FROM products
+WHERE is_active = TRUE
+GROUP BY category
+ORDER BY avg_price DESC, category ASC;
+```
+- **Cleaner / Optimized Version:**
+```sql
+SELECT
+    category,
+    COUNT(*)                                     AS active_products,
+    ROUND(AVG(unit_price), 2)                    AS avg_price,
+    ROUND(MAX(unit_price) - MIN(unit_price), 2)  AS price_spread
+FROM products
+WHERE is_active = TRUE
+GROUP BY category
+ORDER BY avg_price DESC, category ASC;
+```
+- **Why it is better:** Removes extra inner parentheses inside `ROUND(...)` and reminds why `WHERE is_active = TRUE` must run *before* grouping (because `COUNT(is_active)` counts `FALSE` / `0` as non-null!).
+
+#### Q4 (Medium — Cumulative Topics 1–6) — Email Parsing (`SPLIT_PART` / `SUBSTR + INSTR`)
+- **Problem:** For `'Pro'` and `'Enterprise'` customers, extract `username` (before `@`) and `email_domain` (after `@`), sorted by `customer_id ASC`.
+- **My Query (PostgreSQL / Snowflake / Databricks `SPLIT_PART`):**
+```sql
+SELECT
+     customer_id,
+     full_name,
+     SPLIT_PART(email,'@',1) AS username,
+     SPLIT_PART(email,'@',2) AS email_domain
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY customer_id ASC;
+```
+- **SQLite / Universal `SUBSTR + INSTR` Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    SUBSTR(email, 1, INSTR(email, '@') - 1) AS username,
+    SUBSTR(email, INSTR(email, '@') + 1)    AS email_domain
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY customer_id ASC;
+```
+- **DE Portability Note:** `SPLIT_PART` is the cleanest choice in PostgreSQL, Snowflake, Redshift, and Databricks (`split_part`). Knowing `SUBSTR` + `INSTR` (`CHARINDEX` in SQL Server) ensures you can parse strings on engines without `SPLIT_PART`!
+  - *Visual Box Breakdown (`'aarav@cloudco.io'`):* SQL counts boxes 1-based (`a=1..v=5, @=6, c=7...`). `INSTR(email, '@')` returns `6`. So `SUBSTR(email, 1, 6 - 1)` cuts 5 chars from box 1 (`'aarav'`), and `SUBSTR(email, 6 + 1)` cuts from box 7 to the end (`'cloudco.io'`). If `'@'` is missing, `INSTR` returns `0` (guard with `WHERE email LIKE '%@%'` or `CASE WHEN INSTR(email, '@') > 0 ...`).
+
+#### Q5 (Medium — Cumulative Topics 1–6) — URL Slugs & SKU Codes (`REPLACE` + `SUBSTR` + `||`)
+- **Problem:** For active products, return `product_id`, `product_slug` (lowercased with spaces replaced by `'-'`), and `sku_code` (first 3 uppercase letters of `category` + `'-'` + `product_id`), sorted by `product_id ASC`.
+- **My Query (corrected `category` spelling):**
+```sql
+SELECT
+     product_id,
+     REPLACE(LOWER(product_name), ' ', '-') AS product_slug,
+     SUBSTR(UPPER(category), 1, 3) || '-' || product_id AS sku_code
+FROM products
+WHERE is_active = TRUE
+ORDER BY product_id ASC;
+```
+- **Cleaner / Cross-Warehouse Version:**
+```sql
+SELECT
+    product_id,
+    REPLACE(LOWER(product_name), ' ', '-')                       AS product_slug,
+    UPPER(SUBSTR(category, 1, 3)) || '-' || CAST(product_id AS TEXT) AS sku_code
+FROM products
+WHERE is_active = TRUE
+ORDER BY product_id ASC;
+```
+- **Why it is better:** In strict PostgreSQL, `text || integer` throws a type error unless you explicitly `CAST(product_id AS VARCHAR)` / `TEXT` (or use `CONCAT(..., '-', product_id)`). Also slicing `SUBSTR(category, 1, 3)` before `UPPER` only uppercases 3 characters instead of the whole string!
+
+#### Q6 (Medium–Hard — Cumulative Topics 1–6) — Bronze Whitespace Quality Scorecard (`TRIM` + `ROUND`)
+- **Problem:** Group `raw_events` by `source_system` without `WHERE`, computing `total_rows`, `dirty_whitespace_rows` (`event_type <> TRIM(event_type)`), and `clean_pct` rounded to `1` decimal place, sorted by `clean_pct ASC, source_system ASC`.
+- **My Query (added missing newline before `FROM`):**
+```sql
+SELECT
+     source_system,
+     COUNT(*) AS total_rows,
+     SUM(CASE WHEN event_type <> TRIM(event_type) THEN 1 ELSE 0 END) AS dirty_whitespace_rows,
+     ROUND(100.0 * SUM(CASE WHEN event_type = TRIM(event_type) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS clean_pct
+FROM raw_events
+GROUP BY source_system
+ORDER BY clean_pct ASC, source_system ASC;
+```
+- **Cleaner / Optimal Version:**
+```sql
+SELECT
+    source_system,
+    COUNT(*)                                                                  AS total_rows,
+    SUM(CASE WHEN event_type <> TRIM(event_type) THEN 1 ELSE 0 END)           AS dirty_whitespace_rows,
+    ROUND(
+        100.0 * SUM(CASE WHEN event_type = TRIM(event_type) THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                                                                         AS clean_pct
+FROM raw_events
+GROUP BY source_system
+ORDER BY clean_pct ASC, source_system ASC;
+```
+- **Why it is better:** Formats the nested `ROUND(...)` division across readable lines and uses `SUM(CASE ...)` cleanly with `NULLIF(COUNT(*), 0)` to guard against division by zero.
+
+#### Q7 (Hard — Cumulative Topics 1–6) — Product Benchmark Deviation (`ABS` + `ROUND` + `NULL` Trap)
+- **Problem:** Among non-cancelled orders (keeping `NULL` status), group by `product_id`, computing `order_count`, `avg_amount`, and `abs_diff_from_150`, keeping products with `COUNT(*) >= 2` OR `AVG(amount) >= 150.00`, sorted by `abs_diff_from_150 ASC, product_id ASC`.
+- **My Query:**
+```sql
+SELECT
+     product_id,
+     COUNT(*) AS order_count,
+     ROUND(AVG(amount), 2) AS avg_amount,
+     ROUND(ABS(AVG(amount) - 150.00),2) AS abs_diff_from_150 
+FROM orders
+WHERE status IS NULL OR status IN ('COMPLETED', 'PENDING')
+GROUP BY product_id
+HAVING COUNT(*) >= 2 OR AVG(amount) >= 150.00
+ORDER BY abs_diff_from_150  ASC, product_id  ASC;
+```
+- **Cleaner / Future-Proof Version:**
+```sql
+SELECT
+    product_id,
+    COUNT(*)                             AS order_count,
+    ROUND(AVG(amount), 2)                AS avg_amount,
+    ROUND(ABS(AVG(amount) - 150.00), 2)  AS abs_diff_from_150
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY product_id
+HAVING COUNT(*) >= 2
+    OR AVG(amount) >= 150.00
+ORDER BY abs_diff_from_150 ASC, product_id ASC;
+```
+- **Why it is better:** Using `(status <> 'CANCELLED' OR status IS NULL)` instead of `IN ('COMPLETED', 'PENDING')` ensures future statuses like `'SHIPPED'` or `'REFUND_PENDING'` are not silently dropped!
+
+#### Q8 (Hard — Cumulative Topics 1–6) — Modulo Sharding & Revenue Audit (`%` / `MOD` + `ROUND`)
+- **Problem:** Bucket `'COMPLETED'` orders into `'Shard-0'` (even `order_id`) vs `'Shard-1'` (odd `order_id`), returning `shard_name`, `order_count`, `total_revenue`, and `avg_order_value` rounded to `2` decimals, sorted by `shard_name ASC`.
+- **My Query:**
+```sql
+SELECT
+     CASE WHEN order_id %2  = 0 THEN 'Shard-0' ELSE 'Shard-1' END AS shard_name,
+     COUNT(*) AS order_count,
+     ROUND(SUM(amount),2) AS total_revenue,
+     ROUND(AVG(amount),2) AS avg_order_value 
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY CASE WHEN order_id %2  = 0 THEN 'Shard-0' ELSE 'Shard-1' END
+ORDER BY shard_name ASC;
+```
+- **Cleaner / Scalable Version:**
+```sql
+SELECT
+    'Shard-' || CAST(order_id % 2 AS TEXT) AS shard_name,
+    COUNT(*)                               AS order_count,
+    ROUND(SUM(amount), 2)                  AS total_revenue,
+    ROUND(AVG(amount), 2)                  AS avg_order_value
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY 'Shard-' || CAST(order_id % 2 AS TEXT)
+ORDER BY shard_name ASC;
+```
+- **Why it is better:** Dynamically builds `'Shard-0'` / `'Shard-1'` from the modulo remainder (`order_id % 2`) so scaling from 2 shards to 100 shards (`% 100`) needs zero extra `WHEN` branches!
+
+---
+
+## Topic 7: Date & Timestamp Functions
+
+### Subtopics
+- **7.1** Current Dates & Literals (`CURRENT_DATE`, `CURRENT_TIMESTAMP` / `NOW()`, ISO `YYYY-MM-DD`)
+- **7.2** Extracting & Truncating (`EXTRACT` / `DATE_PART`, `DATE_TRUNC` / `STRFTIME`)
+- **7.3** Date Math & Timezones (`DATE_ADD` / `DATE_SUB`, `DATEDIFF`, UTC storage vs local display, partition pruning trap)
+
+### Step 1: Overview
+- **(a) What is this topic?**  
+  SQL **Date & Timestamp Functions** inspect, extract, truncate, and calculate differences across calendar dates and timestamps — grabbing parts like year or month (`EXTRACT`), snapping timestamps down to the start of a day or month (`DATE_TRUNC`), and measuring gaps between two dates (`DATEDIFF` / date arithmetic).
+- **(b) What is its purpose?**  
+  Almost every Data Engineering pipeline is **time-driven**: daily batch partitions, Monthly Recurring Revenue (MRR), cohort signups, order-to-delivery SLAs, and incremental watermarks all depend on grouping or comparing dates accurately without mixing timezones or breaking partition pruning.
+- **(c) How Data Engineers use it daily:**  
+  - **Time-Bucket Rollups:** Grouping transactions by month or day (`DATE_TRUNC('month', order_date)`) to build Gold time-series tables.  
+  - **Incremental Watermarks & Retention:** Computing `"last 7 days"` windows (`CURRENT_DATE - INTERVAL '7 days'`) and days since signup (`DATEDIFF`).  
+  - **PySpark & Databricks Mapping:** Maps directly to `pyspark.sql.functions` (`current_date`, `year`, `month`, `date_trunc`, `date_add`, `datediff`, `to_date`, `to_timestamp`)!
+
 
 
 

@@ -971,8 +971,8 @@ ORDER BY row_count DESC, audit_status ASC;`,
     id: 6,
     title: 'String & Numeric Functions',
     shortTitle: 'Strings & Numerics',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (8/8)',
     summary: 'Standardizing messy raw text and handling rounding & integer-division traps.',
     subtopics: [
       '6.1 TRIM, LOWER/UPPER, LENGTH, SUBSTRING, REPLACE, CONCAT, SPLIT_PART',
@@ -993,22 +993,201 @@ ORDER BY row_count DESC, audit_status ASC;`,
       interviewTip:
         'Always TRIM and LOWER/UPPER text before grouping or joining dirty ingestion columns, and remember that any string function on NULL returns NULL (not an empty string!).',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'String & Numeric Functions Syntax',
+        syntax: `SELECT
+    LOWER(TRIM(col))              AS clean_text,
+    UPPER(col)                    AS upper_text,
+    LENGTH(col)                   AS char_len,
+    SUBSTR(col, 1, 4)             AS prefix_4,      -- 1-based indexing in SQL!
+    REPLACE(col, '_', '-')        AS replaced_text,
+    a || ' - ' || b               AS joined_text,   -- or CONCAT(a, ' - ', b)
+    ROUND(100.0 * x / NULLIF(y, 0), 2) AS pct_2dp,
+    ABS(val), CEIL(val), FLOOR(val), val % 2
+FROM table_name;`,
+        note: 'SQL SUBSTR/SUBSTRING is 1-based (not 0-based like Python). String/numeric functions on NULL return NULL (wrap with COALESCE first when concatenating).',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Bronze Event String Standardization (raw_events)',
+        description:
+          'Strips whitespace and lowercases messy event_type values (TRIM + LOWER) before grouping so variants unify cleanly.',
+        sql: `SELECT
+    LOWER(TRIM(event_type))  AS clean_event_type,
+    COUNT(*)                 AS raw_rows,
+    COUNT(DISTINCT event_id) AS unique_events
+FROM raw_events
+GROUP BY LOWER(TRIM(event_type))
+ORDER BY raw_rows DESC, clean_event_type ASC;`,
+      },
+      {
+        title: 'Example 2 — Rounded Product KPIs & Completion Rate (orders)',
+        description:
+          'Uses ROUND(..., 2) and ROUND(..., 1) over safe NULLIF float math to format product averages and percentages.',
+        sql: `SELECT
+    product_id,
+    COUNT(*)              AS total_orders,
+    ROUND(AVG(amount), 2) AS avg_order_amount,
+    ROUND(
+        100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                     AS completion_rate_pct
+FROM orders
+GROUP BY product_id
+ORDER BY completion_rate_pct DESC, product_id ASC;`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Clean Event Type Formatting (TRIM + LOWER + LENGTH)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return event_id, trimmed & lowercased clean_event_type, and trimmed char_length for all raw_events sorted by event_id ASC.',
+        optimizedSql: `SELECT
+    event_id,
+    LOWER(TRIM(event_type))  AS clean_event_type,
+    LENGTH(TRIM(event_type)) AS char_length
+FROM raw_events
+ORDER BY event_id ASC;`,
+      },
+      {
+        title: 'Customer Display Labels (UPPER + || + COALESCE)',
+        difficulty: 'Beginner',
+        prompt:
+          'Format customer_label as UPPER(full_name) (city), substituting Unknown when city is NULL, sorted by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    UPPER(full_name) || ' (' || COALESCE(city, 'Unknown') || ')' AS customer_label
+FROM customers
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Active Category Pricing & Spread (ROUND)',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'Among active products, group by category returning active_products, rounded avg_price, and rounded price_spread, sorted by avg_price DESC, category ASC.',
+        optimizedSql: `SELECT
+    category,
+    COUNT(*)                                    AS active_products,
+    ROUND(AVG(unit_price), 2)                   AS avg_price,
+    ROUND(MAX(unit_price) - MIN(unit_price), 2) AS price_spread
+FROM products
+WHERE is_active = TRUE
+GROUP BY category
+ORDER BY avg_price DESC, category ASC;`,
+      },
+      {
+        title: 'Email Parsing (SPLIT_PART / SUBSTR + INSTR)',
+        difficulty: 'Medium',
+        prompt:
+          'Extract username (before @) and email_domain (after @) for Pro/Enterprise customers sorted by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name,
+    SUBSTR(email, 1, INSTR(email, '@') - 1) AS username,
+    SUBSTR(email, INSTR(email, '@') + 1)    AS email_domain
+FROM customers
+WHERE tier IN ('Pro', 'Enterprise')
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Product URL Slugs & SKU Codes (REPLACE + SUBSTR + CAST)',
+        difficulty: 'Medium',
+        prompt:
+          'For active products, build lowercase hyphenated product_slug and sku_code (<3-letter UPPER category>-<product_id>), sorted by product_id ASC.',
+        optimizedSql: `SELECT
+    product_id,
+    REPLACE(LOWER(product_name), ' ', '-')                           AS product_slug,
+    UPPER(SUBSTR(category, 1, 3)) || '-' || CAST(product_id AS TEXT) AS sku_code
+FROM products
+WHERE is_active = TRUE
+ORDER BY product_id ASC;`,
+      },
+      {
+        title: 'Whitespace Data Quality Scorecard (TRIM + ROUND)',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Group raw_events by source_system computing total_rows, dirty_whitespace_rows, and clean_pct rounded to 1 decimal place.',
+        optimizedSql: `SELECT
+    source_system,
+    COUNT(*)                                                                  AS total_rows,
+    SUM(CASE WHEN event_type <> TRIM(event_type) THEN 1 ELSE 0 END)           AS dirty_whitespace_rows,
+    ROUND(
+        100.0 * SUM(CASE WHEN event_type = TRIM(event_type) THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                                                                         AS clean_pct
+FROM raw_events
+GROUP BY source_system
+ORDER BY clean_pct ASC, source_system ASC;`,
+      },
+      {
+        title: 'Product Benchmark Deviation (ABS + ROUND + NULL Trap)',
+        difficulty: 'Hard',
+        prompt:
+          'Among non-cancelled orders (keeping NULL status), group by product_id with order_count, avg_amount, abs_diff_from_150; keep >=2 orders or avg >= 150.',
+        optimizedSql: `SELECT
+    product_id,
+    COUNT(*)                            AS order_count,
+    ROUND(AVG(amount), 2)               AS avg_amount,
+    ROUND(ABS(AVG(amount) - 150.00), 2) AS abs_diff_from_150
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY product_id
+HAVING COUNT(*) >= 2
+    OR AVG(amount) >= 150.00
+ORDER BY abs_diff_from_150 ASC, product_id ASC;`,
+      },
+      {
+        title: 'Modulo Sharding & Revenue Audit (% / MOD + ROUND)',
+        difficulty: 'Hard',
+        prompt:
+          'Split COMPLETED orders into Shard-0 (even order_id) and Shard-1 (odd order_id), returning order_count, total_revenue, and avg_order_value rounded to 2 decimals.',
+        optimizedSql: `SELECT
+    'Shard-' || CAST(order_id % 2 AS TEXT) AS shard_name,
+    COUNT(*)                               AS order_count,
+    ROUND(SUM(amount), 2)                  AS total_revenue,
+    ROUND(AVG(amount), 2)                  AS avg_order_value
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY 'Shard-' || CAST(order_id % 2 AS TEXT)
+ORDER BY shard_name ASC;`,
+      },
+    ],
   },
   {
     id: 7,
     title: 'Date & Timestamp Functions',
     shortTitle: 'Dates & Timestamps',
-    status: 'upcoming',
-    stepLabel: 'Upcoming',
+    status: 'in_progress',
+    stepLabel: 'Step 1: Intro',
     summary: 'Truncating, extracting, and computing differences on dates/timestamps for daily partitions.',
     subtopics: [
       '7.1 CURRENT_DATE / NOW & date literals',
       '7.2 EXTRACT / DATE_PART & DATE_TRUNC',
       '7.3 DATE_ADD / DATEDIFF & timezone awareness',
     ],
+    intro: {
+      whatIsIt:
+        'Date and Timestamp functions inspect, truncate, and calculate differences on time-series data — pulling parts like year/month (EXTRACT), snapping timestamps to day/month boundaries (DATE_TRUNC), and computing intervals between dates (DATEDIFF, DATE_ADD).',
+      purpose:
+        'Nearly every Data Engineering pipeline is time-based: daily batch loads, Monthly Recurring Revenue (MRR), signup cohorts, SLA durations, and rolling lookback windows all require reliable date arithmetic and timezone consistency.',
+      deUsage: [
+        'Rolling transactions up to monthly or hourly Gold tables (DATE_TRUNC(\'month\', order_date)).',
+        'Computing customer tenure, days-to-first-order (DATEDIFF), and lookback windows (CURRENT_DATE - 7 days).',
+        'Maps directly to PySpark functions current_date(), year(), month(), date_trunc(), date_add(), and datediff().',
+      ],
+      beginnerAnalogy:
+        'Think of DATE_TRUNC like stamping "2025-02" on every receipt from February so they sort into one monthly folder, and DATEDIFF like counting how many calendar days passed between signup and first purchase.',
+      interviewTip:
+        'Store timestamps in UTC in warehouse tables, and avoid wrapping indexed/partitioned date columns in functions inside WHERE (e.g., WHERE YEAR(order_date) = 2025 disables partition pruning — use >= \'2025-01-01\' AND < \'2026-01-01\' instead!).',
+    },
+    syntaxCards: [],
+    examples: [],
+    practice: [],
   },
   {
     id: 8,
