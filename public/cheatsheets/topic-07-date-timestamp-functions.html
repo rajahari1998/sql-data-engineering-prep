@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topic 7 Cheat Sheet — Date &amp; Timestamp Functions (1-Page A4)</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #cbd5e1;
+      --surface: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #047857;
+      --good-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 8mm;
+    }
+
+    body {
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--ink);
+      background: #e2e8f0;
+      line-height: 1.32;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Screen-only toolbar */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 210mm;
+      margin: 12px auto 10px;
+      padding: 8px 14px;
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+      font-size: 12.5px;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill-status {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #93c5fd;
+    }
+
+    .btn-print {
+      appearance: none;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      background: #1d4ed8;
+    }
+
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-nav {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; color: #e2e8f0;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .btn-nav:hover { background: #334155; color: #ffffff; }
+    .btn-back {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 6px; color: #ffffff;
+      background: #1e293b; border: 1px solid #60a5fa;
+    }
+    .btn-back:hover { background: #2563eb; border-color: #93c5fd; }
+
+    /* Exact A4 sheet frame */
+    .a4-sheet {
+      width: 210mm;
+      height: 297mm;
+      margin: 0 auto 24px;
+      padding: 8mm 9mm;
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .eyebrow {
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+
+    h1 {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 8.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .header-meta strong {
+      color: var(--ink);
+    }
+
+    /* Purpose banner */
+    .purpose-strip {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 8.6px;
+      color: var(--ink);
+    }
+
+    .purpose-strip strong {
+      color: var(--accent);
+    }
+
+    /* Section block */
+    .section-title {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-tag {
+      font-size: 7.8px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--subtle);
+    }
+
+    /* Main Syntax & Example Table */
+    table.cheat-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.2px;
+      border: 1px solid var(--border);
+    }
+
+    table.cheat-table th {
+      background: #0f172a;
+      color: #ffffff;
+      text-align: left;
+      font-weight: 700;
+      padding: 4px 6px;
+      font-size: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    table.cheat-table td {
+      padding: 3.6px 6px;
+      border-top: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.cheat-table tr.group-row td {
+      background: #f1f5f9;
+      font-weight: 800;
+      font-size: 7.9px;
+      color: #1e293b;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2.8px 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 7.6px;
+      background: var(--code-bg);
+      padding: 0.5px 3px;
+      border-radius: 3px;
+      color: #0f172a;
+    }
+
+    .dialect-note {
+      display: block;
+      margin-top: 1.5px;
+      font-size: 7.3px;
+      color: var(--subtle);
+    }
+
+    .ex-out {
+      font-weight: 700;
+      color: var(--good);
+    }
+
+    /* Two-column lower area */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 8px;
+    }
+
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      background: #ffffff;
+    }
+
+    .box h3 {
+      font-size: 8.8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      margin-bottom: 4px;
+      padding-bottom: 2.5px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .trap-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 8px;
+    }
+
+    .trap-item {
+      padding: 3.5px 5px;
+      border-radius: 4px;
+      border: 1px solid #fed7aa;
+      background: var(--warn-bg);
+    }
+
+    .trap-item.danger {
+      border-color: #fecaca;
+      background: var(--danger-bg);
+    }
+
+    .trap-title {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .bad-good {
+      margin-top: 1.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5px;
+      font-size: 7.5px;
+    }
+
+    pre.mini-sql {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 7.45px;
+      line-height: 1.32;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 5px 7px;
+      border-radius: 4px;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .mini-io {
+      margin-top: 4px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.3px;
+      border: 1px solid var(--border);
+    }
+
+    .mini-table th {
+      background: var(--surface);
+      font-weight: 700;
+      padding: 2px 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .mini-table td {
+      padding: 2px 4px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .arrow-col {
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    /* PySpark mapping strip */
+    .spark-strip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 5px;
+      padding: 4.5px 8px;
+      font-size: 7.8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 10px;
+    }
+
+    .spark-badge {
+      font-weight: 800;
+      font-size: 7.6px;
+      color: #ffffff;
+      background: #ea580c;
+      padding: 1.5px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
+    }
+
+    .sheet-footer {
+      margin-top: auto;
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.4px;
+      color: var(--subtle);
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .a4-sheet {
+        width: 100%;
+        height: 281mm; /* 297mm - 2 * 8mm @page margin */
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        page-break-after: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <a class="btn-back" href="../index.html?topic=7">&larr; Back to Topic 7</a>
+      <strong>DE SQL Studio · A4 Cheat Sheet Preview</strong>
+      <span class="pill-status" id="fitStatus">Topic 7 · Single-Page A4 Layout</span>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn-nav" href="topic-06-string-numeric-functions.html">&larr; Topic 6</a>
+      <button class="btn-print" onclick="window.print()">Print / Save as A4 PDF</button>
+    </div>
+  </div>
+
+  <main class="a4-sheet" id="sheet">
+    <!-- HEADER -->
+    <header class="sheet-header">
+      <div>
+        <div class="eyebrow">SQL &amp; Data Engineering Interview Roadmap · Topic 7 of 21</div>
+        <h1>Date &amp; Timestamp Functions — 1-Page Cheat Sheet</h1>
+      </div>
+      <div class="header-meta">
+        <div><strong>Subtopics:</strong> 7.1 Current Clocks · 7.2 Extract &amp; Truncate · 7.3 Date Math &amp; Timezones</div>
+        <div><strong>Dialects Covered:</strong> Warehouse Standard (Postgres / Snowflake / Spark) &amp; SQLite</div>
+      </div>
+    </header>
+
+    <!-- PURPOSE -->
+    <div class="purpose-strip">
+      <strong>Why DEs Use It Daily:</strong> Every pipeline is time-partitioned — daily incremental watermarks (<code>&gt;=</code>, <code>&lt;</code>), monthly/hourly cohort rollups (<code>DATE_TRUNC</code>), SLA age calculations (<code>DATEDIFF</code>), and avoiding broken partition pruning inside <code>WHERE</code>.
+    </div>
+
+    <!-- ALL SYNTAX FUNCTIONS + 1 EXAMPLE EACH -->
+    <section>
+      <div class="section-title">
+        <span>Syntax Reference (Every Function + 1 Concrete Example)</span>
+        <span class="section-tag">NULL input &rarr; NULL output for all date functions</span>
+      </div>
+
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">Warehouse Standard Syntax</th>
+            <th style="width: 24%;">SQLite / Sandbox Syntax</th>
+            <th style="width: 22%;">What It Does</th>
+            <th style="width: 30%;">1 Example (Input &rarr; Output)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="4">7.1 Current Clocks &amp; ISO Literals</td></tr>
+          <tr>
+            <td><code>CURRENT_DATE</code></td>
+            <td><code>DATE('now')</code> / <code>CURRENT_DATE</code></td>
+            <td>Today's calendar date (UTC in cloud DWs)</td>
+            <td><code>CURRENT_DATE</code> &rarr; <span class="ex-out">'2025-02-28'</span></td>
+          </tr>
+          <tr>
+            <td><code>CURRENT_TIMESTAMP</code> / <code>NOW()</code></td>
+            <td><code>CURRENT_TIMESTAMP</code></td>
+            <td>Current UTC date + time for audit / watermark columns</td>
+            <td><code>CURRENT_TIMESTAMP</code> &rarr; <span class="ex-out">'2025-02-28 14:35:10'</span></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">7.2 Truncating (Snapping to Bucket Start) &amp; Extracting Parts</td></tr>
+          <tr>
+            <td><code>DATE_TRUNC('month', col)</code><span class="dialect-note">Units: 'year', 'month', 'day', 'hour'</span></td>
+            <td><code>STRFTIME('%Y-%m-01', col)</code></td>
+            <td>Snaps any date/timestamp down to month start for <code>GROUP BY</code></td>
+            <td><code>DATE_TRUNC('month', '2025-01-20')</code> &rarr; <span class="ex-out">'2025-01-01'</span></td>
+          </tr>
+          <tr>
+            <td><code>DATE_TRUNC('hour', ts)</code></td>
+            <td><code>STRFTIME('%Y-%m-%d %H:00:00', ts)</code></td>
+            <td>Buckets event timestamps into clean hourly windows</td>
+            <td><code>DATE_TRUNC('hour', '2025-02-20 09:42:18')</code> &rarr; <span class="ex-out">'2025-02-20 09:00:00'</span></td>
+          </tr>
+          <tr>
+            <td><code>EXTRACT(YEAR FROM col)</code><span class="dialect-note">Spark shorthand: <code>YEAR(col)</code></span></td>
+            <td><code>CAST(STRFTIME('%Y', col) AS INT)</code></td>
+            <td>Pulls 4-digit integer year (note: <code>DATE_TRUNC</code> returns a date)</td>
+            <td><code>EXTRACT(YEAR FROM DATE '2025-02-14')</code> &rarr; <span class="ex-out">2025</span></td>
+          </tr>
+          <tr>
+            <td><code>EXTRACT(MONTH FROM col)</code><span class="dialect-note">Spark: <code>MONTH(col)</code>, <code>HOUR(ts)</code></span></td>
+            <td><code>CAST(STRFTIME('%m', col) AS INT)</code><span class="dialect-note">Hour: <code>'%H'</code>; Day: <code>'%d'</code></span></td>
+            <td>Pulls integer month (<code>1–12</code>) or hour (<code>0–23</code>)</td>
+            <td><code>EXTRACT(MONTH FROM DATE '2025-02-14')</code> &rarr; <span class="ex-out">2</span></td>
+          </tr>
+          <tr>
+            <td><code>DAYOFWEEK(col)</code> <span class="dialect-note">Spark/MySQL: 1=Sun..7=Sat; PG <code>DOW</code>: 0..6</span></td>
+            <td><code>STRFTIME('%w', col)</code><span class="dialect-note">Text '0'=Sun .. '6'=Sat</span></td>
+            <td>Weekday index to separate Weekend vs Weekday traffic</td>
+            <td><code>DAYOFWEEK('2025-02-16')</code> (Sun) &rarr; <span class="ex-out">1</span> (SQLite: <span class="ex-out">'0'</span>)</td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">7.3 Date Math (Add, Subtract, Day Difference)</td></tr>
+          <tr>
+            <td><code>DATE_ADD(col, 14)</code><span class="dialect-note">PG: <code>col + INTERVAL '14 days'</code></span></td>
+            <td><code>DATE(col, '+14 days')</code><span class="dialect-note">Must include unit <code>'days'</code></span></td>
+            <td>Shifts date forward <em>N</em> calendar days (SLA / trial deadlines)</td>
+            <td><code>DATE_ADD('2025-02-01', 14)</code> &rarr; <span class="ex-out">'2025-02-15'</span></td>
+          </tr>
+          <tr>
+            <td><code>DATE_SUB(col, 10)</code><span class="dialect-note">PG: <code>col - INTERVAL '10 days'</code></span></td>
+            <td><code>DATE(col, '-10 days')</code></td>
+            <td>Shifts cutoff date backward for rolling lookback windows</td>
+            <td><code>DATE_SUB('2025-02-21', 10)</code> &rarr; <span class="ex-out">'2025-02-11'</span></td>
+          </tr>
+          <tr>
+            <td><code>DATEDIFF(end_dt, start_dt)</code><span class="dialect-note">PG: <code>end_dt::DATE - start_dt::DATE</code></span></td>
+            <td><code>CAST(JULIANDAY(b) - JULIANDAY(a) AS INT)</code></td>
+            <td>Whole days between two dates (lifespan / retention / age)</td>
+            <td><code>DATEDIFF('2025-02-28', '2025-02-01')</code> &rarr; <span class="ex-out">27</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- TRAPS + END-TO-END EXAMPLE -->
+    <section class="grid-2">
+      <!-- LEFT: DE INTERVIEW TRAPS -->
+      <div class="box">
+        <h3>4 Critical DE Interview Traps</h3>
+        <ul class="trap-list">
+          <li class="trap-item danger">
+            <div class="trap-title">1. Partition Pruning Trap (Keep <code>WHERE</code> Columns Unwrapped!)</div>
+            <div class="bad-good">
+              <span>&#10060; <code>WHERE EXTRACT(YEAR FROM order_date) = 2025</code> (full scan!)</span>
+              <span>&#9989; <code>WHERE order_date &gt;= '2025-01-01' AND order_date &lt; '2026-01-01'</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">2. Half-Open Bounds <code>[start, end)</code> Over <code>BETWEEN</code></div>
+            <div class="bad-good">
+              <span>&#9989; <code>ts &gt;= '2025-02-01 00:00:00' AND ts &lt; '2025-03-01 00:00:00'</code></span>
+              <span>Never drops <code>23:59:59.999</code> or double-counts midnight boundaries.</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">3. Dialect Arg Traps (<code>DATEDIFF</code> &amp; <code>DAYOFWEEK</code>)</div>
+            <div class="bad-good">
+              <span>&#8226; Spark/MySQL: <code>DATEDIFF(end, start)</code> vs SQL Server: <code>DATEDIFF(day, start, end)</code></span>
+              <span>&#8226; Spark <code>DAYOFWEEK</code> uses <code>1..7</code>; SQLite <code>%w</code> / PG <code>DOW</code> uses <code>0..6</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">4. Store UTC &amp; Guard <code>NULL</code> Statuses</div>
+            <div class="bad-good">
+              <span>Always store UTC timestamps in Bronze/Silver/Gold (convert only for BI UI). With nullable flags: write <code>(status &lt;&gt; 'CANCELLED' OR status IS NULL)</code>.</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- RIGHT: ONE COMPACT END-TO-END EXAMPLE -->
+      <div class="box">
+        <h3>One End-to-End DE Query Pattern (Hourly Duplicate Audit)</h3>
+        <pre class="mini-sql">SELECT
+  DATE_TRUNC('hour', event_ts)        AS event_hour,
+  LOWER(TRIM(event_type))             AS clean_type,
+  COUNT(*)                            AS raw_rows,
+  COUNT(DISTINCT event_id)            AS unique_events,
+  COUNT(*) - COUNT(DISTINCT event_id) AS duplicate_rows
+FROM raw_events
+WHERE event_ts &gt;= '2025-02-20 09:00:00'
+  AND event_ts &lt;  '2025-02-20 12:00:00'   -- SARGable!
+GROUP BY DATE_TRUNC('hour', event_ts), LOWER(TRIM(event_type))
+ORDER BY duplicate_rows DESC, event_hour ASC;</pre>
+
+        <div class="mini-io">
+          <table class="mini-table">
+            <thead>
+              <tr><th>event_id</th><th>event_type</th><th>event_ts</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>E1</td><td>' page_view '</td><td>09:05:00</td></tr>
+              <tr><td>E1</td><td>'PAGE_VIEW'</td><td>09:05:02</td></tr>
+              <tr><td>E2</td><td>'click'</td><td>10:15:00</td></tr>
+            </tbody>
+          </table>
+          <div class="arrow-col">&rarr;</div>
+          <table class="mini-table">
+            <thead>
+              <tr><th>event_hour</th><th>clean_type</th><th>dups</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>09:00:00</td><td>page_view</td><td><strong>1</strong></td></tr>
+              <tr><td>10:00:00</td><td>click</td><td>0</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PYSPARK EQUIVALENTS -->
+    <div class="spark-strip">
+      <span class="spark-badge">PySpark SQL Equivalents</span>
+      <span><code>F.current_date()</code></span>
+      <span><code>F.date_trunc("month", c)</code></span>
+      <span><code>F.year(c)</code> / <code>F.month(c)</code></span>
+      <span><code>F.dayofweek(c)</code></span>
+      <span><code>F.date_add(c, 14)</code> / <code>F.date_sub(c, 10)</code></span>
+      <span><code>F.datediff(end, start)</code></span>
+      <span><code>F.to_timestamp(c)</code></span>
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="sheet-footer">
+      <span>SQL for Data Engineering &middot; Topic 7 Cheat Sheet</span>
+      <span>Tip: Press Ctrl+P &rarr; Paper Size: A4 &rarr; Margins: Default &rarr; Enable Background Graphics</span>
+    </footer>
+  </main>
+
+  <script>
+    // Quick visual helper on screen to confirm the layout stays strictly inside 1 A4 page
+    window.addEventListener('DOMContentLoaded', () => {
+      const sheet = document.getElementById('sheet');
+      const status = document.getElementById('fitStatus');
+      if (!sheet || !status) return;
+      const overflowPx = sheet.scrollHeight - sheet.clientHeight;
+      if (overflowPx <= 2) {
+        status.textContent = 'Topic 7 · Verified 1-Page A4 Fit';
+      } else {
+        status.textContent = `Warning: overflows A4 by ${overflowPx}px`;
+        status.style.color = '#fca5a5';
+      }
+    });
+  </script>
+</body>
+</html>

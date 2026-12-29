@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topic 2 Cheat Sheet — Basic Querying, Filtering &amp; NULL Logic (1-Page A4)</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #cbd5e1;
+      --surface: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #047857;
+      --warn-bg: #fffbeb;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A4 portrait; margin: 8mm; }
+
+    body {
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--ink);
+      background: #e2e8f0;
+      line-height: 1.3;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .toolbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      max-width: 210mm; margin: 12px auto 10px; padding: 8px 14px;
+      background: #0f172a; color: #f8fafc; border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22); font-size: 12.5px;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; }
+    .pill-status {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #1e293b; border: 1px solid #334155; color: #93c5fd;
+    }
+    .btn-print {
+      appearance: none; border: none; background: #2563eb; color: #ffffff;
+      font-weight: 600; font-size: 12px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    }
+    .btn-print:hover { background: #1d4ed8; }
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-nav {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; color: #e2e8f0;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .btn-nav:hover { background: #334155; color: #ffffff; }
+    .btn-back {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 6px; color: #ffffff;
+      background: #1e293b; border: 1px solid #60a5fa;
+    }
+    .btn-back:hover { background: #2563eb; border-color: #93c5fd; }
+
+    .a4-sheet {
+      width: 210mm; height: 297mm; margin: 0 auto 24px; padding: 8mm 9mm;
+      background: #ffffff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      display: flex; flex-direction: column; gap: 6.5px; overflow: hidden;
+    }
+
+    .sheet-header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      padding-bottom: 5px; border-bottom: 2px solid var(--accent);
+    }
+    .eyebrow {
+      font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--accent); margin-bottom: 2px;
+    }
+    h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .header-meta { text-align: right; font-size: 8.2px; color: var(--muted); line-height: 1.35; }
+    .header-meta strong { color: var(--ink); }
+
+    .purpose-strip {
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      border-left: 3.5px solid var(--accent); border-radius: 5px;
+      padding: 4.5px 8px; font-size: 8.3px; color: var(--ink);
+    }
+    .purpose-strip strong { color: var(--accent); }
+
+    .section-title {
+      font-size: 9.2px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--accent); margin-bottom: 3px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .section-tag { font-size: 7.7px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--subtle); }
+
+    table.cheat-table {
+      width: 100%; border-collapse: collapse; font-size: 8px; border: 1px solid var(--border);
+    }
+    table.cheat-table th {
+      background: #0f172a; color: #ffffff; text-align: left; font-weight: 700;
+      padding: 3.6px 6px; font-size: 7.8px; letter-spacing: 0.02em;
+    }
+    table.cheat-table td {
+      padding: 3.1px 6px; border-top: 1px solid var(--border); vertical-align: top;
+    }
+    table.cheat-table tr.group-row td {
+      background: #f1f5f9; font-weight: 800; font-size: 7.65px; color: #1e293b;
+      text-transform: uppercase; letter-spacing: 0.04em; padding: 2.3px 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 7.35px; background: var(--code-bg); padding: 0.5px 3px;
+      border-radius: 3px; color: #0f172a;
+    }
+    .dialect-note { display: block; margin-top: 1px; font-size: 7.1px; color: var(--subtle); }
+    .ex-out { font-weight: 700; color: var(--good); }
+    .ex-bad { font-weight: 700; color: var(--danger); }
+
+    .grid-2 { display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 8px; }
+    .box {
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 5.5px 7.5px; background: #ffffff;
+    }
+    .box h3 {
+      font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--ink); margin-bottom: 3.5px; padding-bottom: 2px; border-bottom: 1px solid var(--border);
+    }
+
+    .trap-list { list-style: none; display: flex; flex-direction: column; gap: 3.4px; font-size: 7.75px; }
+    .trap-item {
+      padding: 3px 5px; border-radius: 4px; border: 1px solid #fed7aa; background: var(--warn-bg);
+    }
+    .trap-item.danger { border-color: #fecaca; background: var(--danger-bg); }
+    .trap-title { font-weight: 700; color: var(--ink); }
+    .bad-good { margin-top: 1px; display: flex; flex-direction: column; gap: 1px; font-size: 7.3px; }
+
+    pre.mini-sql {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 7.25px; line-height: 1.28; background: #0f172a; color: #e2e8f0;
+      padding: 4.5px 6.5px; border-radius: 4px; overflow-x: auto; white-space: pre;
+    }
+
+    .mini-io {
+      margin-top: 4px; display: grid; grid-template-columns: 1fr auto 1fr;
+      gap: 5px; align-items: center;
+    }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 7.1px; border: 1px solid var(--border); }
+    .mini-table th {
+      background: var(--surface); font-weight: 700; padding: 2px 4px;
+      border-bottom: 1px solid var(--border); text-align: left;
+    }
+    .mini-table td { padding: 2px 4px; border-top: 1px solid #e2e8f0; }
+    .arrow-col { font-weight: 800; font-size: 12px; color: var(--accent); }
+
+    .spark-strip {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 5px;
+      padding: 4px 8px; font-size: 7.55px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px;
+    }
+    .spark-badge {
+      font-weight: 800; font-size: 7.4px; color: #ffffff; background: #ea580c;
+      padding: 1.5px 6px; border-radius: 3px; letter-spacing: 0.03em;
+    }
+
+    .sheet-footer {
+      margin-top: auto; padding-top: 3.5px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 7.3px; color: var(--subtle);
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .no-print { display: none !important; }
+      .a4-sheet { width: 100%; height: 281mm; margin: 0; padding: 0; box-shadow: none; page-break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <a class="btn-back" href="../index.html?topic=2">&larr; Back to Topic 2</a>
+      <strong>DE SQL Studio · A4 Cheat Sheet Preview</strong>
+      <span class="pill-status" id="fitStatus">Topic 2 · Single-Page A4 Layout</span>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn-nav" href="topic-01-rdbms-schemas-types-keys.html">&larr; Topic 1</a>
+      <a class="btn-nav" href="topic-03-sorting-limiting-distinct.html">Topic 3 &rarr;</a>
+      <button class="btn-print" onclick="window.print()">Print / Save as A4 PDF</button>
+    </div>
+  </div>
+
+  <main class="a4-sheet" id="sheet">
+    <header class="sheet-header">
+      <div>
+        <div class="eyebrow">SQL &amp; Data Engineering Interview Roadmap · Topic 2 of 21</div>
+        <h1>Basic Querying, Filtering &amp; NULL Logic — 1-Page Cheat Sheet</h1>
+      </div>
+      <div class="header-meta">
+        <div><strong>Subtopics:</strong> 2.1 SELECT/FROM/AS · 2.2 WHERE Comparisons · 2.3 AND/OR/IN/BETWEEN/LIKE · 2.4 NULL Logic</div>
+        <div><strong>Execution Order So Far:</strong> <code>FROM</code> &rarr; <code>WHERE</code> &rarr; <code>SELECT</code> (aliases not visible in <code>WHERE</code>!)</div>
+      </div>
+    </header>
+
+    <div class="purpose-strip">
+      <strong>Why DEs Use It Daily:</strong> Bronze tables hold millions of rows with <code>NULL</code>s, cancelled orders, and noisy whitespace. Selecting only needed columns (projection) and filtering early in <code>WHERE</code> cuts warehouse I/O and catches Data Contract violations cleanly.
+    </div>
+
+    <section>
+      <div class="section-title">
+        <span>Syntax Reference (Every Clause &amp; Operator Covered + 1 Concrete Example)</span>
+        <span class="section-tag">3-Valued Logic: TRUE · FALSE · UNKNOWN (WHERE keeps ONLY TRUE)</span>
+      </div>
+
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">SQL Syntax / Operator</th>
+            <th style="width: 24%;">Behavior &amp; Edge Rules</th>
+            <th style="width: 22%;">DE Purpose</th>
+            <th style="width: 30%;">1 Concrete Example (Input &rarr; Result)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="4">2.1 Projection, Aliases &amp; Row-Level Arithmetic</td></tr>
+          <tr>
+            <td><code>SELECT col1, col2 AS alias</code></td>
+            <td>Picks &amp; renames columns (avoid <code>SELECT *</code>)</td>
+            <td>Minimizes columnar scan I/O in Snowflake/Spark</td>
+            <td><code>SELECT amount / quantity AS unit_price</code> &rarr; <span class="ex-out">120.00</span></td>
+          </tr>
+          <tr>
+            <td><code>FROM table_name</code></td>
+            <td>Source table evaluated 1st in execution order</td>
+            <td>Defines raw input dataset before <code>WHERE</code></td>
+            <td><code>FROM orders</code> (reads all 8 rows first)</td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">2.2 Comparisons &amp; 2.3 Logical Operators</td></tr>
+          <tr>
+            <td><code>=</code>, <code>&lt;&gt;</code> (<code>!=</code>), <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td>
+            <td>ANSI standard not-equal is <code>&lt;&gt;</code></td>
+            <td>Filter exact statuses, amounts, and cutoffs</td>
+            <td><code>WHERE status &lt;&gt; 'CANCELLED'</code> (<span class="ex-bad">drops NULL too!</span>)</td>
+          </tr>
+          <tr>
+            <td><code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>(...)</code></td>
+            <td>Precedence: <code>NOT</code> &rarr; <code>AND</code> &rarr; <code>OR</code></td>
+            <td>Combine multiple rules; wrap <code>OR</code> in <code>()</code></td>
+            <td><code>WHERE tier = 'Pro' AND (city IS NULL OR city = 'Goa')</code></td>
+          </tr>
+          <tr>
+            <td><code>IN (...)</code> / <code>NOT IN (...)</code></td>
+            <td>Matches any item in list; <code>NOT IN</code> has a <code>NULL</code> trap</td>
+            <td>Cleanly replaces long <code>OR</code> equality chains</td>
+            <td><code>WHERE customer_id IN (1, 2, 3)</code> &rarr; <span class="ex-out">IDs 1, 2, 3</span></td>
+          </tr>
+          <tr>
+            <td><code>BETWEEN a AND b</code></td>
+            <td>Inclusive <code>&gt;= a AND &lt;= b</code></td>
+            <td>Clean for <code>DATE</code>/numeric ranges (not timestamps!)</td>
+            <td><code>WHERE signup_date BETWEEN '2025-01-01' AND '2025-01-31'</code></td>
+          </tr>
+          <tr>
+            <td>Half-Open <code>&gt;= start AND &lt; end</code></td>
+            <td>Includes <code>start</code>, excludes <code>end</code> boundary</td>
+            <td>Micro-batch <code>TIMESTAMP</code> windows (no gaps/overlaps)</td>
+            <td><code>event_ts &gt;= '2025-02-20 09:00:00' AND event_ts &lt; '...11:00:00'</code></td>
+          </tr>
+          <tr>
+            <td><code>LIKE</code> / <code>NOT LIKE</code><span class="dialect-note">PG/Spark case-insensitive: <code>ILIKE</code></span></td>
+            <td><code>%</code> = 0+ chars, <code>_</code> = exact 1 char; skips <code>NULL</code></td>
+            <td>Detect domains, prefixes, dirty spaces (<code>' %'</code>, <code>'% '</code>)</td>
+            <td><code>'Asha Rao' LIKE '____ %'</code> &rarr; <span class="ex-out">TRUE</span> (4-char first name)</td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">2.4 Three-Valued Logic (NULL Checks)</td></tr>
+          <tr>
+            <td><code>IS NULL</code> / <code>IS NOT NULL</code></td>
+            <td>Only safe way to match or exclude <code>NULL</code>s</td>
+            <td>DQ null checks &amp; keeping nullable records</td>
+            <td><code>WHERE city IS NULL</code> &rarr; <span class="ex-out">keeps Liam Carter</span></td>
+          </tr>
+          <tr>
+            <td><code>(col &lt;&gt; val OR col IS NULL)</code><span class="dialect-note">PG/Spark: <code>col IS DISTINCT FROM val</code></span></td>
+            <td><code>NULL</code>-safe negation across 100% of SQL engines</td>
+            <td>Exclude <code>'CANCELLED'</code> while keeping <code>NULL</code> statuses</td>
+            <td><code>WHERE (status &lt;&gt; 'CANCELLED' OR status IS NULL)</code> &rarr; <span class="ex-out">keeps order 1008</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="grid-2">
+      <div class="box">
+        <h3>4 Critical Filtering &amp; NULL Traps</h3>
+        <ul class="trap-list">
+          <li class="trap-item danger">
+            <div class="trap-title">1. Never Write <code>col = NULL</code> or <code>col != NULL</code></div>
+            <div class="bad-good">
+              <span>&#10060; <code>WHERE city = NULL</code> &rarr; always <code>UNKNOWN</code> (returns 0 rows!)</span>
+              <span>&#9989; <code>WHERE city IS NULL</code> / <code>WHERE city IS NOT NULL</code></span>
+            </div>
+          </li>
+          <li class="trap-item danger">
+            <div class="trap-title">2. Negation Trap: <code>&lt;&gt;</code> &amp; <code>NOT LIKE</code> Silently Drop <code>NULL</code></div>
+            <div class="bad-good">
+              <span>&#10060; <code>WHERE status &lt;&gt; 'COMPLETED'</code> drops <code>status = NULL</code> rows!</span>
+              <span>&#9989; <code>WHERE (status &lt;&gt; 'COMPLETED' OR status IS NULL)</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">3. Operator Precedence (<code>AND</code> Beats <code>OR</code>)</div>
+            <div class="bad-good">
+              <span>&#10060; <code>A AND B OR C</code> runs as <code>(A AND B) OR C</code></span>
+              <span>&#9989; Always wrap: <code>WHERE A AND (B OR C)</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">4. <code>BETWEEN</code> on <code>TIMESTAMP</code> Columns &amp; Alias Scope</div>
+            <div class="bad-good">
+              <span><code>BETWEEN '2025-01-01' AND '2025-01-31'</code> stops at <code>00:00:00</code> (use <code>&lt; '2025-02-01'</code>). Also <code>WHERE</code> cannot read <code>SELECT</code> aliases!</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <h3>One End-to-End Query Pattern (Silver Contract Quarantine)</h3>
+        <pre class="mini-sql">SELECT order_id, customer_id, amount, status
+FROM orders
+WHERE status IS NULL
+   OR (status = 'CANCELLED' AND amount &gt; 100.00)
+   OR (order_date &lt; '2025-02-05' AND quantity &gt; 1)
+   OR amount &lt;= 0 OR quantity &lt;= 0;</pre>
+
+        <div class="mini-io">
+          <table class="mini-table">
+            <thead><tr><th>order_id</th><th>qty</th><th>amount</th><th>status</th></tr></thead>
+            <tbody>
+              <tr><td>1001</td><td>1</td><td>120.00</td><td>COMPLETED</td></tr>
+              <tr><td>1004</td><td>1</td><td>180.00</td><td>CANCELLED</td></tr>
+              <tr><td>1008</td><td>1</td><td>45.00</td><td><em>NULL</em></td></tr>
+            </tbody>
+          </table>
+          <div class="arrow-col">&rarr;</div>
+          <table class="mini-table">
+            <thead><tr><th>order_id</th><th>reason flagged</th></tr></thead>
+            <tbody>
+              <tr><td>1004</td><td>CANCELLED &amp; &gt;100</td></tr>
+              <tr><td>1008</td><td>status IS NULL</td></tr>
+              <tr><td colspan="2" style="color:var(--subtle)">(1001 passes contract)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="spark-strip">
+      <span class="spark-badge">PySpark SQL Equivalents</span>
+      <span><code>df.select("col1", col("x").alias("y"))</code></span>
+      <span><code>df.filter((col("a") == 1) &amp; (col("b").isNull()))</code></span>
+      <span><code>.isin([...])</code></span>
+      <span><code>.between(a, b)</code></span>
+      <span><code>.like("%@io")</code></span>
+      <span><code>.isNotNull()</code></span>
+      <span><code>.eqNullSafe(1)</code></span>
+    </div>
+
+    <footer class="sheet-footer">
+      <span>SQL for Data Engineering &middot; Topic 2 Cheat Sheet</span>
+      <span>Tip: Press Ctrl+P &rarr; Paper Size: A4 &rarr; Enable Background Graphics</span>
+    </footer>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const sheet = document.getElementById('sheet');
+      const status = document.getElementById('fitStatus');
+      if (!sheet || !status) return;
+      const overflowPx = sheet.scrollHeight - sheet.clientHeight;
+      if (overflowPx <= 2) {
+        status.textContent = 'Topic 2 · Verified 1-Page A4 Fit';
+      } else {
+        status.textContent = `Warning: overflows A4 by ${overflowPx}px`;
+        status.style.color = '#fca5a5';
+      }
+    });
+  </script>
+</body>
+</html>

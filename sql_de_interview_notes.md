@@ -44,6 +44,8 @@ Used consistently across our roadmap and **DE SQL Studio** (extensible anytime w
 
 ## Topic 1: RDBMS, Schemas, Data Types & Keys
 
+> **1-Page A4 Cheat Sheet:** [Topic 1 Cheat Sheet](./public/cheatsheets/topic-01-rdbms-schemas-types-keys.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=1)
+
 ### Subtopics
 - **1.1** Relational Structure (Databases, Schemas, Tables, Rows, Columns)
 - **1.2** SQL Data Types (`INT`, `DECIMAL`, `VARCHAR`, `BOOLEAN`, `DATE`, `TIMESTAMP`)
@@ -243,6 +245,8 @@ CREATE TABLE customers (
 ---
 
 ## Topic 2: Basic Querying, Filtering & `NULL` Logic
+
+> **1-Page A4 Cheat Sheet:** [Topic 2 Cheat Sheet](./public/cheatsheets/topic-02-basic-querying-filtering-null.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=2)
 
 ### Subtopics
 - **2.1** Reading Columns (`SELECT`, `FROM`, `AS` aliases, basic arithmetic)
@@ -578,6 +582,8 @@ WHERE status IS NULL
 
 ## Topic 3: Sorting, Limiting & Unique Values (`ORDER BY`, `LIMIT`, `DISTINCT`)
 
+> **1-Page A4 Cheat Sheet:** [Topic 3 Cheat Sheet](./public/cheatsheets/topic-03-sorting-limiting-distinct.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=3)
+
 ### Subtopics
 - **3.1** Sorting (`ORDER BY`, `ASC`/`DESC`, multi-column sorting, sorting by aliases, `NULLS FIRST`/`NULLS LAST`)
 - **3.2** Limiting & Pagination (`LIMIT`, `OFFSET`, why `LIMIT` without `ORDER BY` is non-deterministic)
@@ -785,6 +791,8 @@ ORDER BY event_ts DESC, event_id ASC;
 ---
 
 ## Topic 4: Aggregations & Grouping (`GROUP BY`, `HAVING`)
+
+> **1-Page A4 Cheat Sheet:** [Topic 4 Cheat Sheet](./public/cheatsheets/topic-04-aggregations-grouping.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=4)
 
 ### Subtopics
 - **4.1** Aggregate Functions (`COUNT(*)`, `COUNT(col)`, `COUNT(DISTINCT col)`, `SUM`, `AVG`, `MIN`, `MAX` — and how each handles `NULL`)
@@ -1065,6 +1073,8 @@ ORDER BY clean_events DESC, customer_id ASC;
 ---
 
 ## Topic 5: Conditional Logic, NULL Defaults & Type Casting (`CASE WHEN`, `COALESCE`, `NULLIF`, `CAST`)
+
+> **1-Page A4 Cheat Sheet:** [Topic 5 Cheat Sheet](./public/cheatsheets/topic-05-conditional-null-casting.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=5)
 
 ### Subtopics
 - **5.1** `CASE WHEN ... THEN ... ELSE ... END` (Bucketing, multi-branch logic, `NULL` traps inside `CASE`)
@@ -1384,6 +1394,8 @@ ORDER BY row_count DESC, audit_status ASC;
 
 ## Topic 6: String & Numeric Functions
 
+> **1-Page A4 Cheat Sheet:** [Topic 6 Cheat Sheet](./public/cheatsheets/topic-06-string-numeric-functions.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=6)
+
 ### Subtopics
 - **6.1** String Cleaning (`TRIM`/`LTRIM`/`RTRIM`, `LOWER`/`UPPER`, `LENGTH`, `SUBSTRING`/`SUBSTR`, `REPLACE`, `CONCAT`/`||`, `SPLIT_PART`)
 - **6.2** Numeric Functions (`ROUND`, `CEIL`/`FLOOR`, `ABS`, `MOD`, and integer-division traps)
@@ -1659,6 +1671,8 @@ ORDER BY shard_name ASC;
 ---
 
 ## Topic 7: Date & Timestamp Functions
+
+> **1-Page A4 Cheat Sheet:** [Topic 7 Cheat Sheet](./public/cheatsheets/topic-07-date-timestamp-functions.html) · [Live Studio Page](https://rajahari1998.github.io/sql-data-engineering-prep/?topic=7)
 
 ### Subtopics
 - **7.1** Current Dates & Literals (`CURRENT_DATE`, `CURRENT_TIMESTAMP` / `NOW()`, ISO `YYYY-MM-DD`)

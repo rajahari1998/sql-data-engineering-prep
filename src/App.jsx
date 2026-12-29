@@ -12,7 +12,9 @@ import {
   Minimize2,
   ChevronLeft,
   ChevronRight,
+  FileText,
 } from 'lucide-react';
+import CheatSheetButton from './components/CheatSheetButton.jsx';
 import { ROADMAP_TOPICS } from './data/roadmap.js';
 import LessonPanel from './components/LessonPanel.jsx';
 import StepVisualizer from './components/StepVisualizer.jsx';
@@ -34,12 +36,21 @@ const SANDBOX_PRESETS = [
   },
 ];
 
+function getInitialTopicId() {
+  const raw = new URLSearchParams(window.location.search).get('topic');
+  const parsed = Number(raw);
+  return ROADMAP_TOPICS.some((t) => t.id === parsed) ? parsed : 1;
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('learn'); // 'learn' | 'database' | 'sandbox'
-  const [activeTopicId, setActiveTopicId] = useState(1);
+  const [activeTopicId, setActiveTopicId] = useState(getInitialTopicId);
   const [audienceMode, setAudienceMode] = useState('beginner'); // 'beginner' | 'interview'
   const [theme, setTheme] = useState('light');
-  const [visualizerSql, setVisualizerSql] = useState('SELECT * FROM customers;');
+  const [visualizerSql, setVisualizerSql] = useState(() => {
+    const initial = ROADMAP_TOPICS.find((t) => t.id === getInitialTopicId());
+    return initial?.examples?.[0]?.sql || 'SELECT * FROM customers;';
+  });
 
   // Layout controls: collapsible topics sidebar, adjustable split pane, immersive reader mode
   const [showTopics, setShowTopics] = useState(true);
@@ -51,6 +62,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Keep ?topic=N synced in the URL so every topic page can be linked directly
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('topic', String(activeTopicId));
+    window.history.replaceState({}, '', url);
+  }, [activeTopicId]);
 
   // Allow Esc key to exit Immersive Reader Mode
   useEffect(() => {
@@ -142,6 +160,8 @@ export default function App() {
               </button>
             </div>
 
+            <CheatSheetButton topic={activeTopic} />
+
             <button
               type="button"
               className="icon-btn"
@@ -230,6 +250,8 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          {activeTab === 'learn' && <CheatSheetButton topic={activeTopic} />}
+
           {activeTab === 'learn' && (
             <button
               type="button"
@@ -281,18 +303,29 @@ export default function App() {
               </span>
             </div>
             {ROADMAP_TOPICS.map((topic) => (
-              <button
-                key={topic.id}
-                type="button"
-                className={`topic-item ${topic.id === activeTopicId ? 'active' : ''}`}
-                onClick={() => handleSelectTopic(topic)}
-              >
-                <span className="topic-num">{topic.id}</span>
-                <span className="topic-meta">
-                  <span className="topic-name">{topic.shortTitle}</span>
-                  <span className="topic-status">{topic.stepLabel}</span>
-                </span>
-              </button>
+              <div key={topic.id} className="topic-row">
+                <button
+                  type="button"
+                  className={`topic-item ${topic.id === activeTopicId ? 'active' : ''}`}
+                  onClick={() => handleSelectTopic(topic)}
+                >
+                  <span className="topic-num">{topic.id}</span>
+                  <span className="topic-meta">
+                    <span className="topic-name">{topic.shortTitle}</span>
+                    <span className="topic-status">{topic.stepLabel}</span>
+                  </span>
+                </button>
+                {topic.cheatSheet && (
+                  <a
+                    className="topic-sheet-link"
+                    href={`./${topic.cheatSheet}`}
+                    title={`Open Topic ${topic.id} A4 Cheat Sheet`}
+                    aria-label={`Open Topic ${topic.id} A4 Cheat Sheet`}
+                  >
+                    <FileText size={13} />
+                  </a>
+                )}
+              </div>
             ))}
           </aside>
         )}

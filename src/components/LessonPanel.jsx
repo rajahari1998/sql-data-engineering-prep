@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookOpen, Code2, CheckSquare } from 'lucide-react';
+import CheatSheetButton from './CheatSheetButton.jsx';
 
 export default function LessonPanel({ topic, audienceMode, onLoadQuery }) {
   const totalTopics = 21;
@@ -38,13 +39,16 @@ export default function LessonPanel({ topic, audienceMode, onLoadQuery }) {
   return (
     <div>
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
           <span className="badge badge-primary">
             Topic {topic.id} of {totalTopics} · {topic.stepLabel}
           </span>
-          <span className="badge">
-            {audienceMode === 'beginner' ? 'Beginner View' : 'DE Interview View'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <CheatSheetButton topic={topic} compact />
+            <span className="badge">
+              {audienceMode === 'beginner' ? 'Beginner View' : 'DE Interview View'}
+            </span>
+          </div>
         </div>
 
         <h2 className="lesson-title">{topic.title}</h2>

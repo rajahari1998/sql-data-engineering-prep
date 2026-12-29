@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topic 5 Cheat Sheet — CASE WHEN, COALESCE, NULLIF &amp; CAST (1-Page A4)</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #cbd5e1;
+      --surface: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #047857;
+      --warn-bg: #fffbeb;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A4 portrait; margin: 8mm; }
+
+    body {
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--ink); background: #e2e8f0; line-height: 1.3;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+
+    .toolbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      max-width: 210mm; margin: 12px auto 10px; padding: 8px 14px;
+      background: #0f172a; color: #f8fafc; border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22); font-size: 12.5px;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; }
+    .pill-status {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #1e293b; border: 1px solid #334155; color: #93c5fd;
+    }
+    .btn-print {
+      appearance: none; border: none; background: #2563eb; color: #ffffff;
+      font-weight: 600; font-size: 12px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    }
+    .btn-print:hover { background: #1d4ed8; }
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-nav {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; color: #e2e8f0;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .btn-nav:hover { background: #334155; color: #ffffff; }
+    .btn-back {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 6px; color: #ffffff;
+      background: #1e293b; border: 1px solid #60a5fa;
+    }
+    .btn-back:hover { background: #2563eb; border-color: #93c5fd; }
+
+    .a4-sheet {
+      width: 210mm; height: 297mm; margin: 0 auto 24px; padding: 8mm 9mm;
+      background: #ffffff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      display: flex; flex-direction: column; gap: 6px; overflow: hidden;
+    }
+
+    .sheet-header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      padding-bottom: 5px; border-bottom: 2px solid var(--accent);
+    }
+    .eyebrow {
+      font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--accent); margin-bottom: 2px;
+    }
+    h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .header-meta { text-align: right; font-size: 8.1px; color: var(--muted); line-height: 1.35; }
+    .header-meta strong { color: var(--ink); }
+
+    .purpose-strip {
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      border-left: 3.5px solid var(--accent); border-radius: 5px;
+      padding: 4.5px 8px; font-size: 8.2px; color: var(--ink);
+    }
+    .purpose-strip strong { color: var(--accent); }
+
+    .section-title {
+      font-size: 9.1px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--accent); margin-bottom: 3px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .section-tag { font-size: 7.6px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--subtle); }
+
+    table.cheat-table {
+      width: 100%; border-collapse: collapse; font-size: 7.9px; border: 1px solid var(--border);
+    }
+    table.cheat-table th {
+      background: #0f172a; color: #ffffff; text-align: left; font-weight: 700;
+      padding: 3.5px 6px; font-size: 7.75px; letter-spacing: 0.02em;
+    }
+    table.cheat-table td {
+      padding: 2.9px 6px; border-top: 1px solid var(--border); vertical-align: top;
+    }
+    table.cheat-table tr.group-row td {
+      background: #f1f5f9; font-weight: 800; font-size: 7.6px; color: #1e293b;
+      text-transform: uppercase; letter-spacing: 0.04em; padding: 2.2px 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 7.3px; background: var(--code-bg); padding: 0.5px 3px;
+      border-radius: 3px; color: #0f172a;
+    }
+    .dialect-note { display: block; margin-top: 1px; font-size: 7.05px; color: var(--subtle); }
+    .ex-out { font-weight: 700; color: var(--good); }
+
+    .grid-2 { display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 8px; }
+    .box {
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 5.5px 7.5px; background: #ffffff;
+    }
+    .box h3 {
+      font-size: 8.4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--ink); margin-bottom: 3.5px; padding-bottom: 2px; border-bottom: 1px solid var(--border);
+    }
+
+    .trap-list { list-style: none; display: flex; flex-direction: column; gap: 3.2px; font-size: 7.65px; }
+    .trap-item {
+      padding: 2.8px 5px; border-radius: 4px; border: 1px solid #fed7aa; background: var(--warn-bg);
+    }
+    .trap-item.danger { border-color: #fecaca; background: var(--danger-bg); }
+    .trap-title { font-weight: 700; color: var(--ink); }
+    .bad-good { margin-top: 1px; display: flex; flex-direction: column; gap: 1px; font-size: 7.2px; }
+
+    pre.mini-sql {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 7.15px; line-height: 1.27; background: #0f172a; color: #e2e8f0;
+      padding: 4.5px 6.5px; border-radius: 4px; overflow-x: auto; white-space: pre;
+    }
+
+    .mini-io {
+      margin-top: 4px; display: grid; grid-template-columns: 1fr auto 1fr;
+      gap: 5px; align-items: center;
+    }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 7.05px; border: 1px solid var(--border); }
+    .mini-table th {
+      background: var(--surface); font-weight: 700; padding: 2px 4px;
+      border-bottom: 1px solid var(--border); text-align: left;
+    }
+    .mini-table td { padding: 2px 4px; border-top: 1px solid #e2e8f0; }
+    .arrow-col { font-weight: 800; font-size: 12px; color: var(--accent); }
+
+    .spark-strip {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 5px;
+      padding: 4px 8px; font-size: 7.5px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px;
+    }
+    .spark-badge {
+      font-weight: 800; font-size: 7.3px; color: #ffffff; background: #ea580c;
+      padding: 1.5px 6px; border-radius: 3px; letter-spacing: 0.03em;
+    }
+
+    .sheet-footer {
+      margin-top: auto; padding-top: 3.5px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 7.2px; color: var(--subtle);
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .no-print { display: none !important; }
+      .a4-sheet { width: 100%; height: 281mm; margin: 0; padding: 0; box-shadow: none; page-break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <a class="btn-back" href="../index.html?topic=5">&larr; Back to Topic 5</a>
+      <strong>DE SQL Studio · A4 Cheat Sheet Preview</strong>
+      <span class="pill-status" id="fitStatus">Topic 5 · Single-Page A4 Layout</span>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn-nav" href="topic-04-aggregations-grouping.html">&larr; Topic 4</a>
+      <a class="btn-nav" href="topic-06-string-numeric-functions.html">Topic 6 &rarr;</a>
+      <button class="btn-print" onclick="window.print()">Print / Save as A4 PDF</button>
+    </div>
+  </div>
+
+  <main class="a4-sheet" id="sheet">
+    <header class="sheet-header">
+      <div>
+        <div class="eyebrow">SQL &amp; Data Engineering Interview Roadmap · Topic 5 of 21</div>
+        <h1>Conditional Logic, NULL Defaults &amp; Type Casting — 1-Page Cheat Sheet</h1>
+      </div>
+      <div class="header-meta">
+        <div><strong>Subtopics:</strong> 5.1 CASE WHEN · 5.2 Conditional Pivoting · 5.3 COALESCE / NULLIF · 5.4 CAST</div>
+        <div><strong>Interview Superpower:</strong> Single-pass KPI pivoting without extra self-joins</div>
+      </div>
+    </header>
+
+    <div class="purpose-strip">
+      <strong>Why DEs Use It Daily:</strong> Classify messy Bronze rows (<code>CASE WHEN</code>), replace missing values with clean defaults (<code>COALESCE</code>), block divide-by-zero crashes (<code>NULLIF</code>), enforce target types (<code>CAST</code>), and pivot multiple status KPIs in <strong>one table scan</strong>.
+    </div>
+
+    <section>
+      <div class="section-title">
+        <span>Syntax Reference (Every Expression Covered + 1 Concrete Example Each)</span>
+        <span class="section-tag">CASE short-circuits top-down; omitting ELSE returns NULL</span>
+      </div>
+
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th style="width: 26%;">SQL Syntax / Expression</th>
+            <th style="width: 24%;">Behavior &amp; Type Rules</th>
+            <th style="width: 21%;">DE Purpose</th>
+            <th style="width: 29%;">1 Concrete Example (Input &rarr; Output)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="4">5.1 Conditional Classification (CASE WHEN)</td></tr>
+          <tr>
+            <td><code>CASE WHEN ... THEN ... ELSE ... END</code></td>
+            <td>Evaluates top-down, stops at 1st <code>TRUE</code></td>
+            <td>Order size buckets / Silver audit priority tags</td>
+            <td><code>WHEN amount &gt;= 200 THEN 'Large' ... ELSE 'Small'</code></td>
+          </tr>
+          <tr>
+            <td><code>GROUP BY CASE ... END</code></td>
+            <td>Repeat exact <code>CASE</code> expression in <code>GROUP BY</code></td>
+            <td>Aggregate counts/revenue per custom bucket</td>
+            <td><code>GROUP BY CASE WHEN amt &gt;= 200 THEN 'High' ELSE 'Std' END</code></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">5.2 Conditional Aggregation &amp; SQL Pivoting</td></tr>
+          <tr>
+            <td><code>SUM(CASE WHEN c THEN 1 ELSE 0 END)</code></td>
+            <td>Sums <code>1</code>s &amp; <code>0</code>s cleanly (safer than <code>COUNT</code>!)</td>
+            <td>Count subset KPIs per group in 1 scan</td>
+            <td><code>status='COMPLETED'</code> &rarr; <span class="ex-out">completed_orders: 5</span></td>
+          </tr>
+          <tr>
+            <td><code>COUNT(CASE WHEN c THEN 1 END)</code></td>
+            <td>Must omit <code>ELSE</code> so non-matches return <code>NULL</code></td>
+            <td>Alternative subset counter (never put <code>ELSE 0</code>!)</td>
+            <td><code>COUNT(CASE WHEN status IS NULL THEN 1 END)</code> &rarr; <span class="ex-out">1</span></td>
+          </tr>
+          <tr>
+            <td><code>SUM(CASE WHEN c THEN amt ELSE 0 END)</code></td>
+            <td>Returns <code>0</code> instead of <code>NULL</code> if bucket empty</td>
+            <td>Pivot <code>recognized_revenue</code> vs <code>at_risk_revenue</code></td>
+            <td><code>recognized_revenue</code> &rarr; <span class="ex-out">335.00</span></td>
+          </tr>
+          <tr>
+            <td>1-Row Table Pivot (No <code>GROUP BY</code>)</td>
+            <td>Collapses whole table into side-by-side totals</td>
+            <td>Compare <code>web_events</code> vs <code>non_web_events</code></td>
+            <td><code>web: 2</code> | <code>non_web: 3</code> (1 summary row)</td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">5.3 NULL-Safe Helpers (COALESCE &amp; NULLIF)</td></tr>
+          <tr>
+            <td><code>COALESCE(a, b, ...)</code></td>
+            <td>First non-<code>NULL</code> left-to-right (args must match type)</td>
+            <td>Fill missing city or status defaults safely</td>
+            <td><code>COALESCE(NULL, 'UNCONFIRMED')</code> &rarr; <span class="ex-out">'UNCONFIRMED'</span></td>
+          </tr>
+          <tr>
+            <td><code>NULLIF(a, b)</code></td>
+            <td>Returns <code>NULL</code> if <code>a = b</code>, otherwise returns <code>a</code></td>
+            <td>Shield denominators against <code>/ 0</code> crash</td>
+            <td><code>100.0 * ok / NULLIF(0, 0)</code> &rarr; <span class="ex-out">NULL</span> (safe!)</td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">5.4 Type Casting &amp; Safe Division</td></tr>
+          <tr>
+            <td><code>CAST(expr AS type)</code><span class="dialect-note">PG shorthand: <code>expr::DECIMAL(10,2)</code></span></td>
+            <td>Converts types (<code>INT</code>, <code>DECIMAL(10,2)</code>, <code>TEXT</code>)</td>
+            <td>Enforce decimal precision or join string keys</td>
+            <td><code>CAST(42 AS TEXT)</code> &rarr; <span class="ex-out">'42'</span></td>
+          </tr>
+          <tr>
+            <td>Float Promotion (<code>100.0 * num / den</code>)</td>
+            <td>Prevents <code>int / int = 0</code> integer truncation</td>
+            <td>Accurate completion rates &amp; percentages</td>
+            <td><code>100.0 * 1 / 3</code> &rarr; <span class="ex-out">33.333...</span> (without <code>.0</code> &rarr; <code>0</code>!)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="grid-2">
+      <div class="box">
+        <h3>4 Critical Conditional &amp; NULL Traps</h3>
+        <ul class="trap-list">
+          <li class="trap-item danger">
+            <div class="trap-title">1. The Classic <code>COUNT(CASE ... ELSE 0 END)</code> Bug</div>
+            <div class="bad-good">
+              <span>&#10060; <code>COUNT(CASE WHEN status = 'OK' THEN 1 ELSE 0 END)</code> counts <code>0</code> as a row!</span>
+              <span>&#9989; Always use <code>SUM(CASE WHEN status = 'OK' THEN 1 ELSE 0 END)</code></span>
+            </div>
+          </li>
+          <li class="trap-item danger">
+            <div class="trap-title">2. Never Write <code>CASE status WHEN NULL THEN ...</code></div>
+            <div class="bad-good">
+              <span>&#10060; Tests <code>status = NULL</code> (always <code>UNKNOWN</code>, never triggers!)</span>
+              <span>&#9989; Always write searched form: <code>CASE WHEN status IS NULL THEN ...</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">3. Clean Inversion Shortcut for Nullable Columns</div>
+            <div class="bad-good">
+              <span>Instead of <code>status &lt;&gt; 'COMPLETED' OR status IS NULL</code>, flip it: <code>CASE WHEN status = 'COMPLETED' THEN 0 ELSE 1 END</code> (catches <code>PENDING</code> + <code>NULL</code>!).</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">4. Same-<code>SELECT</code> Alias Reuse &amp; Type Mismatch</div>
+            <div class="bad-good">
+              <span><code>SELECT SUM(...) AS ok, ok / NULLIF(COUNT(*),0)</code> fails! Repeat expressions (until Topic 11 CTEs). Keep <code>COALESCE</code> types compatible.</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <h3>One End-to-End Pattern (Single-Pass KPIs + Safe Rate)</h3>
+        <pre class="mini-sql">SELECT
+  product_id,
+  COUNT(*)                                              AS total_orders,
+  SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_orders,
+  100.0 * SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)
+      / NULLIF(COUNT(*), 0)                             AS completion_pct
+FROM orders
+GROUP BY product_id
+ORDER BY completion_pct DESC, product_id ASC;</pre>
+
+        <div class="mini-io">
+          <table class="mini-table">
+            <thead><tr><th>prod</th><th>status</th></tr></thead>
+            <tbody>
+              <tr><td>10</td><td>COMPLETED</td></tr>
+              <tr><td>10</td><td>CANCELLED</td></tr>
+              <tr><td>20</td><td><em>NULL</em></td></tr>
+            </tbody>
+          </table>
+          <div class="arrow-col">&rarr;</div>
+          <table class="mini-table">
+            <thead><tr><th>prod</th><th>ok</th><th>pct</th></tr></thead>
+            <tbody>
+              <tr><td>10</td><td>1</td><td><span class="ex-out"><strong>50.0</strong></span></td></tr>
+              <tr><td>20</td><td>0</td><td>0.0</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="spark-strip">
+      <span class="spark-badge">PySpark SQL Equivalents</span>
+      <span><code>F.when(col("amt") &gt;= 200, "Large").otherwise("Small")</code></span>
+      <span><code>F.coalesce(col("city"), F.lit("Unknown"))</code></span>
+      <span><code>F.nullif(col("den"), F.lit(0))</code></span>
+      <span><code>col("id").cast("string")</code></span>
+      <span><code>F.sum(F.when(..., 1).otherwise(0))</code></span>
+    </div>
+
+    <footer class="sheet-footer">
+      <span>SQL for Data Engineering &middot; Topic 5 Cheat Sheet</span>
+      <span>Tip: Press Ctrl+P &rarr; Paper Size: A4 &rarr; Enable Background Graphics</span>
+    </footer>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const sheet = document.getElementById('sheet');
+      const status = document.getElementById('fitStatus');
+      if (!sheet || !status) return;
+      const overflowPx = sheet.scrollHeight - sheet.clientHeight;
+      if (overflowPx <= 2) {
+        status.textContent = 'Topic 5 · Verified 1-Page A4 Fit';
+      } else {
+        status.textContent = `Warning: overflows A4 by ${overflowPx}px`;
+        status.style.color = '#fca5a5';
+      }
+    });
+  </script>
+</body>
+</html>

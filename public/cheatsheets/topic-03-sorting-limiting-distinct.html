@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topic 3 Cheat Sheet — Sorting, Limiting &amp; Unique Values (1-Page A4)</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #cbd5e1;
+      --surface: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #047857;
+      --warn-bg: #fffbeb;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A4 portrait; margin: 8mm; }
+
+    body {
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--ink); background: #e2e8f0; line-height: 1.3;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+
+    .toolbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      max-width: 210mm; margin: 12px auto 10px; padding: 8px 14px;
+      background: #0f172a; color: #f8fafc; border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22); font-size: 12.5px;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; }
+    .pill-status {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #1e293b; border: 1px solid #334155; color: #93c5fd;
+    }
+    .btn-print {
+      appearance: none; border: none; background: #2563eb; color: #ffffff;
+      font-weight: 600; font-size: 12px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    }
+    .btn-print:hover { background: #1d4ed8; }
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-nav {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; color: #e2e8f0;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .btn-nav:hover { background: #334155; color: #ffffff; }
+    .btn-back {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 6px; color: #ffffff;
+      background: #1e293b; border: 1px solid #60a5fa;
+    }
+    .btn-back:hover { background: #2563eb; border-color: #93c5fd; }
+
+    .a4-sheet {
+      width: 210mm; height: 297mm; margin: 0 auto 24px; padding: 8mm 9mm;
+      background: #ffffff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      display: flex; flex-direction: column; gap: 6.5px; overflow: hidden;
+    }
+
+    .sheet-header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      padding-bottom: 5px; border-bottom: 2px solid var(--accent);
+    }
+    .eyebrow {
+      font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--accent); margin-bottom: 2px;
+    }
+    h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .header-meta { text-align: right; font-size: 8.2px; color: var(--muted); line-height: 1.35; }
+    .header-meta strong { color: var(--ink); }
+
+    .purpose-strip {
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      border-left: 3.5px solid var(--accent); border-radius: 5px;
+      padding: 4.5px 8px; font-size: 8.3px; color: var(--ink);
+    }
+    .purpose-strip strong { color: var(--accent); }
+
+    .section-title {
+      font-size: 9.2px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--accent); margin-bottom: 3px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .section-tag { font-size: 7.7px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--subtle); }
+
+    table.cheat-table {
+      width: 100%; border-collapse: collapse; font-size: 8.05px; border: 1px solid var(--border);
+    }
+    table.cheat-table th {
+      background: #0f172a; color: #ffffff; text-align: left; font-weight: 700;
+      padding: 3.6px 6px; font-size: 7.85px; letter-spacing: 0.02em;
+    }
+    table.cheat-table td {
+      padding: 3.2px 6px; border-top: 1px solid var(--border); vertical-align: top;
+    }
+    table.cheat-table tr.group-row td {
+      background: #f1f5f9; font-weight: 800; font-size: 7.7px; color: #1e293b;
+      text-transform: uppercase; letter-spacing: 0.04em; padding: 2.4px 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 7.4px; background: var(--code-bg); padding: 0.5px 3px;
+      border-radius: 3px; color: #0f172a;
+    }
+    .dialect-note { display: block; margin-top: 1px; font-size: 7.1px; color: var(--subtle); }
+    .ex-out { font-weight: 700; color: var(--good); }
+    .ex-bad { font-weight: 700; color: var(--danger); }
+
+    .grid-2 { display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 8px; }
+    .box {
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 5.5px 7.5px; background: #ffffff;
+    }
+    .box h3 {
+      font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--ink); margin-bottom: 3.5px; padding-bottom: 2px; border-bottom: 1px solid var(--border);
+    }
+
+    .trap-list { list-style: none; display: flex; flex-direction: column; gap: 3.5px; font-size: 7.75px; }
+    .trap-item {
+      padding: 3px 5px; border-radius: 4px; border: 1px solid #fed7aa; background: var(--warn-bg);
+    }
+    .trap-item.danger { border-color: #fecaca; background: var(--danger-bg); }
+    .trap-title { font-weight: 700; color: var(--ink); }
+    .bad-good { margin-top: 1px; display: flex; flex-direction: column; gap: 1px; font-size: 7.3px; }
+
+    pre.mini-sql {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 7.25px; line-height: 1.28; background: #0f172a; color: #e2e8f0;
+      padding: 4.5px 6.5px; border-radius: 4px; overflow-x: auto; white-space: pre;
+    }
+
+    .mini-io {
+      margin-top: 4px; display: grid; grid-template-columns: 1fr auto 1fr;
+      gap: 5px; align-items: center;
+    }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 7.1px; border: 1px solid var(--border); }
+    .mini-table th {
+      background: var(--surface); font-weight: 700; padding: 2px 4px;
+      border-bottom: 1px solid var(--border); text-align: left;
+    }
+    .mini-table td { padding: 2px 4px; border-top: 1px solid #e2e8f0; }
+    .arrow-col { font-weight: 800; font-size: 12px; color: var(--accent); }
+
+    .spark-strip {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 5px;
+      padding: 4px 8px; font-size: 7.55px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px;
+    }
+    .spark-badge {
+      font-weight: 800; font-size: 7.4px; color: #ffffff; background: #ea580c;
+      padding: 1.5px 6px; border-radius: 3px; letter-spacing: 0.03em;
+    }
+
+    .sheet-footer {
+      margin-top: auto; padding-top: 3.5px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 7.3px; color: var(--subtle);
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .no-print { display: none !important; }
+      .a4-sheet { width: 100%; height: 281mm; margin: 0; padding: 0; box-shadow: none; page-break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <a class="btn-back" href="../index.html?topic=3">&larr; Back to Topic 3</a>
+      <strong>DE SQL Studio · A4 Cheat Sheet Preview</strong>
+      <span class="pill-status" id="fitStatus">Topic 3 · Single-Page A4 Layout</span>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn-nav" href="topic-02-basic-querying-filtering-null.html">&larr; Topic 2</a>
+      <a class="btn-nav" href="topic-04-aggregations-grouping.html">Topic 4 &rarr;</a>
+      <button class="btn-print" onclick="window.print()">Print / Save as A4 PDF</button>
+    </div>
+  </div>
+
+  <main class="a4-sheet" id="sheet">
+    <header class="sheet-header">
+      <div>
+        <div class="eyebrow">SQL &amp; Data Engineering Interview Roadmap · Topic 3 of 21</div>
+        <h1>Sorting, Limiting &amp; Unique Values — 1-Page Cheat Sheet</h1>
+      </div>
+      <div class="header-meta">
+        <div><strong>Subtopics:</strong> 3.1 ORDER BY &amp; NULLS · 3.2 LIMIT / OFFSET · 3.3 DISTINCT</div>
+        <div><strong>Execution Order So Far:</strong> <code>FROM</code> &rarr; <code>WHERE</code> &rarr; <code>SELECT</code> (<code>DISTINCT</code>) &rarr; <code>ORDER BY</code> &rarr; <code>LIMIT</code>/<code>OFFSET</code></div>
+      </div>
+    </header>
+
+    <div class="purpose-strip">
+      <strong>Why DEs Use It Daily:</strong> Tables on disk have <strong>no guaranteed order</strong>. Pairing <code>ORDER BY</code> + tie-breakers with <code>LIMIT</code> gives deterministic top-N slices, while <code>DISTINCT</code> profiles unique dimension keys (like <code>source_system</code> or <code>customer_id</code>) before Spark shuffles.
+    </div>
+
+    <section>
+      <div class="section-title">
+        <span>Syntax Reference (Every Clause &amp; Modifier Covered + 1 Concrete Example)</span>
+        <span class="section-tag">ORDER BY runs AFTER SELECT, so SELECT aliases work in ORDER BY!</span>
+      </div>
+
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">SQL Syntax / Clause</th>
+            <th style="width: 24%;">Rules &amp; Engine Notes</th>
+            <th style="width: 22%;">DE Purpose</th>
+            <th style="width: 30%;">1 Concrete Example</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="4">3.1 Sorting (ORDER BY, Aliases, Tie-Breakers &amp; NULL Placement)</td></tr>
+          <tr>
+            <td><code>ORDER BY col ASC | DESC</code></td>
+            <td><code>ASC</code> (small&rarr;large) is default if omitted</td>
+            <td>Latest events first, highest revenue first</td>
+            <td><code>ORDER BY signup_date DESC, customer_id ASC</code></td>
+          </tr>
+          <tr>
+            <td>Sort by <code>SELECT</code> Alias</td>
+            <td>Allowed because <code>ORDER BY</code> runs after <code>SELECT</code></td>
+            <td>Avoid repeating arithmetic formulas twice</td>
+            <td><code>SELECT amount/qty AS unit_price ... ORDER BY unit_price DESC</code></td>
+          </tr>
+          <tr>
+            <td>Multi-Column Tie-Breaker</td>
+            <td>2nd column resolves equal values in 1st column</td>
+            <td>Makes <code>LIMIT</code> 100% deterministic across Spark nodes</td>
+            <td><code>ORDER BY unit_price DESC, order_id ASC LIMIT 2</code></td>
+          </tr>
+          <tr>
+            <td><code>NULLS FIRST</code> / <code>NULLS LAST</code><span class="dialect-note">PG/Spark ASC: NULL last; SQLite/MySQL ASC: NULL first</span></td>
+            <td>Explicitly pins missing values top or bottom<span class="dialect-note">MySQL workaround: <code>city IS NULL ASC, city ASC</code></span></td>
+            <td>Stop missing <code>NULL</code> cities from sitting above <code>'Austin'</code></td>
+            <td><code>ORDER BY city ASC NULLS LAST, customer_id ASC</code></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">3.2 Limiting &amp; Pagination (LIMIT, OFFSET)</td></tr>
+          <tr>
+            <td><code>LIMIT n</code></td>
+            <td>Caps rows returned <em>after</em> sorting</td>
+            <td>Inspect latest N ingestion rows or Top-N winners</td>
+            <td><code>ORDER BY amount DESC LIMIT 3</code> &rarr; <span class="ex-out">top 3 orders</span></td>
+          </tr>
+          <tr>
+            <td><code>LIMIT n OFFSET k</code></td>
+            <td>Skips first <code>k</code> sorted rows, takes next <code>n</code><span class="dialect-note">Formula: <code>OFFSET = (page - 1) * page_size</code></span></td>
+            <td>API pagination &amp; Page-2 catalog slices</td>
+            <td><code>ORDER BY unit_price DESC LIMIT 2 OFFSET 2</code> &rarr; <span class="ex-out">Page 2</span></td>
+          </tr>
+          <tr>
+            <td>2nd-Highest Value Pattern</td>
+            <td><code>DISTINCT</code> collapses ties before <code>OFFSET 1</code> skips #1</td>
+            <td>Classic SQL interview <em>Nth highest</em> pattern</td>
+            <td><code>SELECT DISTINCT amount ... ORDER BY amount DESC LIMIT 1 OFFSET 1</code></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">3.3 Deduplicating Output (DISTINCT)</td></tr>
+          <tr>
+            <td><code>SELECT DISTINCT col</code></td>
+            <td>Removes duplicates; collapses multiple <code>NULL</code>s to 1 row</td>
+            <td>Find unique ordering customers or active channels</td>
+            <td><code>SELECT DISTINCT customer_id FROM orders</code></td>
+          </tr>
+          <tr>
+            <td><code>SELECT DISTINCT a, b</code></td>
+            <td>Deduplicates unique <strong>row combinations</strong> <code>(a, b)</code></td>
+            <td>Unique <code>(customer_id, product_id)</code> pairs after <code>WHERE</code></td>
+            <td><code>SELECT DISTINCT customer_id, product_id FROM orders</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="grid-2">
+      <div class="box">
+        <h3>4 Critical Sorting &amp; Deduplication Traps</h3>
+        <ul class="trap-list">
+          <li class="trap-item danger">
+            <div class="trap-title">1. <code>LIMIT</code> Without <code>ORDER BY</code> (or Without Tie-Breaker)</div>
+            <div class="bad-good">
+              <span>&#10060; <code>SELECT * FROM orders LIMIT 3;</code> (random rows across runs!)</span>
+              <span>&#9989; Always pair <code>ORDER BY metric DESC, id ASC LIMIT 3</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">2. <code>NULL</code> Sort Direction Differs Across SQL Engines</div>
+            <div class="bad-good">
+              <span>PG/Snowflake/Spark put <code>NULL</code>s <strong>last</strong> on <code>ASC</code>; SQLite/MySQL put them <strong>first</strong> on <code>ASC</code> &rarr; write <code>NULLS LAST</code>!</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">3. Never Use <code>SELECT DISTINCT *</code> in ETL Pipelines</div>
+            <div class="bad-good">
+              <span>Adding an <code>ingested_at</code> column later breaks <code>DISTINCT *</code>. Name exact columns — and use <code>ROW_NUMBER()</code> if timestamps differ per duplicate ID.</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">4. Deep <code>OFFSET</code> Scaling &amp; <code>2nd Highest</code> Ties</div>
+            <div class="bad-good">
+              <span><code>OFFSET 1000000</code> scans &amp; discards 1M rows (use keyset pagination in APIs). Also <code>LIMIT 1 OFFSET 1</code> returns 0 rows if &lt;2 distinct values exist!</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <h3>One End-to-End Pattern (2nd-Highest Completed Order)</h3>
+        <pre class="mini-sql">SELECT DISTINCT
+    amount AS second_highest_amount
+FROM orders
+WHERE status = 'COMPLETED'
+ORDER BY amount DESC NULLS LAST
+LIMIT 1 OFFSET 1;</pre>
+
+        <div class="mini-io">
+          <table class="mini-table">
+            <thead><tr><th>completed amounts</th></tr></thead>
+            <tbody>
+              <tr><td>250.00</td></tr>
+              <tr><td>250.00 <em>(tie)</em></td></tr>
+              <tr><td>120.00</td></tr>
+              <tr><td>75.00</td></tr>
+            </tbody>
+          </table>
+          <div class="arrow-col">&rarr;</div>
+          <table class="mini-table">
+            <thead><tr><th>step</th><th>result</th></tr></thead>
+            <tbody>
+              <tr><td>1. DISTINCT</td><td>250, 120, 75</td></tr>
+              <tr><td>2. ORDER DESC</td><td>250, 120, 75</td></tr>
+              <tr><td>3. OFFSET 1 LIMIT 1</td><td><span class="ex-out"><strong>120.00</strong></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="spark-strip">
+      <span class="spark-badge">PySpark SQL Equivalents</span>
+      <span><code>df.orderBy(col("amt").desc(), col("id").asc())</code></span>
+      <span><code>col("city").asc_nulls_last()</code></span>
+      <span><code>df.limit(5)</code></span>
+      <span><code>df.distinct()</code></span>
+      <span><code>df.dropDuplicates(["customer_id", "product_id"])</code></span>
+    </div>
+
+    <footer class="sheet-footer">
+      <span>SQL for Data Engineering &middot; Topic 3 Cheat Sheet</span>
+      <span>Tip: Press Ctrl+P &rarr; Paper Size: A4 &rarr; Enable Background Graphics</span>
+    </footer>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const sheet = document.getElementById('sheet');
+      const status = document.getElementById('fitStatus');
+      if (!sheet || !status) return;
+      const overflowPx = sheet.scrollHeight - sheet.clientHeight;
+      if (overflowPx <= 2) {
+        status.textContent = 'Topic 3 · Verified 1-Page A4 Fit';
+      } else {
+        status.textContent = `Warning: overflows A4 by ${overflowPx}px`;
+        status.style.color = '#fca5a5';
+      }
+    });
+  </script>
+</body>
+</html>

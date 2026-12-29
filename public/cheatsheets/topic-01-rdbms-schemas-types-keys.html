@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topic 1 Cheat Sheet — RDBMS, Schemas, Data Types &amp; Keys (1-Page A4)</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #cbd5e1;
+      --surface: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #047857;
+      --good-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 8mm;
+    }
+
+    body {
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--ink);
+      background: #e2e8f0;
+      line-height: 1.32;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 210mm;
+      margin: 12px auto 10px;
+      padding: 8px 14px;
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+      font-size: 12.5px;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill-status {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #93c5fd;
+    }
+
+    .btn-print {
+      appearance: none;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      background: #1d4ed8;
+    }
+
+    .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-nav {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; color: #e2e8f0;
+      background: #1e293b; border: 1px solid #334155;
+    }
+    .btn-nav:hover { background: #334155; color: #ffffff; }
+    .btn-back {
+      display: inline-flex; align-items: center; gap: 4px;
+      text-decoration: none; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; border-radius: 6px; color: #ffffff;
+      background: #1e293b; border: 1px solid #60a5fa;
+    }
+    .btn-back:hover { background: #2563eb; border-color: #93c5fd; }
+
+    .a4-sheet {
+      width: 210mm;
+      height: 297mm;
+      margin: 0 auto 24px;
+      padding: 8mm 9mm;
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 6.5px;
+      overflow: hidden;
+    }
+
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 5px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .eyebrow {
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+
+    h1 {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 8.3px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .header-meta strong {
+      color: var(--ink);
+    }
+
+    .purpose-strip {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 5px;
+      padding: 4.5px 8px;
+      font-size: 8.4px;
+      color: var(--ink);
+    }
+
+    .purpose-strip strong {
+      color: var(--accent);
+    }
+
+    .section-title {
+      font-size: 9.2px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-tag {
+      font-size: 7.7px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--subtle);
+    }
+
+    table.cheat-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.05px;
+      border: 1px solid var(--border);
+    }
+
+    table.cheat-table th {
+      background: #0f172a;
+      color: #ffffff;
+      text-align: left;
+      font-weight: 700;
+      padding: 3.8px 6px;
+      font-size: 7.9px;
+      letter-spacing: 0.02em;
+    }
+
+    table.cheat-table td {
+      padding: 3.3px 6px;
+      border-top: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.cheat-table tr.group-row td {
+      background: #f1f5f9;
+      font-weight: 800;
+      font-size: 7.75px;
+      color: #1e293b;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2.5px 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 7.45px;
+      background: var(--code-bg);
+      padding: 0.5px 3px;
+      border-radius: 3px;
+      color: #0f172a;
+    }
+
+    .dialect-note {
+      display: block;
+      margin-top: 1px;
+      font-size: 7.15px;
+      color: var(--subtle);
+    }
+
+    .ex-out {
+      font-weight: 700;
+      color: var(--good);
+    }
+
+    .ex-bad {
+      font-weight: 700;
+      color: var(--danger);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.03fr 0.97fr;
+      gap: 8px;
+    }
+
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5.5px 7.5px;
+      background: #ffffff;
+    }
+
+    .box h3 {
+      font-size: 8.6px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      margin-bottom: 3.5px;
+      padding-bottom: 2px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .trap-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3.5px;
+      font-size: 7.8px;
+    }
+
+    .trap-item {
+      padding: 3px 5px;
+      border-radius: 4px;
+      border: 1px solid #fed7aa;
+      background: var(--warn-bg);
+    }
+
+    .trap-item.danger {
+      border-color: #fecaca;
+      background: var(--danger-bg);
+    }
+
+    .trap-title {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .bad-good {
+      margin-top: 1px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      font-size: 7.35px;
+    }
+
+    pre.mini-sql {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 7.25px;
+      line-height: 1.28;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 4.5px 6.5px;
+      border-radius: 4px;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.2px;
+      border: 1px solid var(--border);
+      margin-top: 4px;
+    }
+
+    .mini-table th {
+      background: var(--surface);
+      font-weight: 700;
+      padding: 2px 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .mini-table td {
+      padding: 2px 4px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .spark-strip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 7.6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 9px;
+    }
+
+    .spark-badge {
+      font-weight: 800;
+      font-size: 7.4px;
+      color: #ffffff;
+      background: #ea580c;
+      padding: 1.5px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
+    }
+
+    .sheet-footer {
+      margin-top: auto;
+      padding-top: 3.5px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.3px;
+      color: var(--subtle);
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .a4-sheet {
+        width: 100%;
+        height: 281mm;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        page-break-after: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <a class="btn-back" href="../index.html?topic=1">&larr; Back to Topic 1</a>
+      <strong>DE SQL Studio · A4 Cheat Sheet Preview</strong>
+      <span class="pill-status" id="fitStatus">Topic 1 · Single-Page A4 Layout</span>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn-nav" href="topic-02-basic-querying-filtering-null.html">Topic 2 &rarr;</a>
+      <button class="btn-print" onclick="window.print()">Print / Save as A4 PDF</button>
+    </div>
+  </div>
+
+  <main class="a4-sheet" id="sheet">
+    <!-- HEADER -->
+    <header class="sheet-header">
+      <div>
+        <div class="eyebrow">SQL &amp; Data Engineering Interview Roadmap · Topic 1 of 21</div>
+        <h1>RDBMS, Schemas, Data Types &amp; Keys — 1-Page Cheat Sheet</h1>
+      </div>
+      <div class="header-meta">
+        <div><strong>Subtopics:</strong> 1.1 Structure · 1.2 Data Types · 1.3 Keys &amp; Constraints · 1.4 NULL · 1.5 DDL/DML/DQL</div>
+        <div><strong>Core Tables:</strong> Dimension (<code>customers</code>, <code>products</code>) · Fact (<code>orders</code>) · Bronze (<code>raw_events</code>)</div>
+      </div>
+    </header>
+
+    <!-- PURPOSE -->
+    <div class="purpose-strip">
+      <strong>Why DEs Use It Daily:</strong> Strict schemas stop text-in-money bugs, missing keys, and orphan FKs before data breaks downstream joins or revenue sums. Cloud warehouses (Snowflake, BigQuery, Databricks Delta) mirror these exact relational types and <code>NULL</code> rules.
+    </div>
+
+    <!-- SYNTAX & CONCEPTS REFERENCE -->
+    <section>
+      <div class="section-title">
+        <span>Syntax Reference (Every Type, Key, Constraint &amp; Family + 1 Example Each)</span>
+        <span class="section-tag">1.1 Hierarchy: Database &rarr; Schema &rarr; Table &rarr; Row / Column</span>
+      </div>
+
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">SQL Syntax / Keyword</th>
+            <th style="width: 26%;">Category &amp; Rules</th>
+            <th style="width: 22%;">DE Purpose</th>
+            <th style="width: 28%;">1 Concrete Example</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="4">1.2 Core SQL Data Types</td></tr>
+          <tr>
+            <td><code>INT</code> / <code>BIGINT</code></td>
+            <td>Whole integers (<code>BIGINT</code> &gt; 2.1B)</td>
+            <td>Surrogate IDs, counts, high-volume event IDs</td>
+            <td><code>event_id BIGINT</code> &rarr; <span class="ex-out">9000000001</span></td>
+          </tr>
+          <tr>
+            <td><code>DECIMAL(p, s)</code><span class="dialect-note">Alias: <code>NUMERIC(10, 2)</code></span></td>
+            <td>Exact fixed-point (<code>p</code> digits, <code>s</code> decimals)</td>
+            <td>Money, tax, prices (never use <code>FLOAT</code>!)</td>
+            <td><code>amount DECIMAL(10, 2)</code> &rarr; <span class="ex-out">199.95</span></td>
+          </tr>
+          <tr>
+            <td><code>VARCHAR(n)</code> vs <code>CHAR(n)</code></td>
+            <td>Variable-length vs fixed-width text</td>
+            <td>Names/emails vs fixed ISO currency/country codes</td>
+            <td><code>CHAR(3)</code> &rarr; <span class="ex-out">'USD'</span>, <code>VARCHAR(60)</code> &rarr; <span class="ex-out">'Delhi'</span></td>
+          </tr>
+          <tr>
+            <td><code>BOOLEAN</code></td>
+            <td>Logical <code>TRUE</code> / <code>FALSE</code> / <code>NULL</code></td>
+            <td>Soft-delete, active product, feature flags</td>
+            <td><code>is_active BOOLEAN</code> &rarr; <span class="ex-out">TRUE</span></td>
+          </tr>
+          <tr>
+            <td><code>DATE</code> vs <code>TIMESTAMP</code><span class="dialect-note">Avoid MySQL-only <code>DATETIME</code></span></td>
+            <td>Calendar date vs date + time (UTC)</td>
+            <td>Order date partitions vs exact event watermarks</td>
+            <td><code>'2025-02-20'</code> vs <span class="ex-out">'2025-02-20 09:05:00'</span></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">1.3 Keys &amp; Table Constraints</td></tr>
+          <tr>
+            <td><code>PRIMARY KEY</code> (PK)</td>
+            <td><code>UNIQUE + NOT NULL</code> (max 1 per table)</td>
+            <td>Guarantees 1 unique row per entity; prevents fan-outs</td>
+            <td><code>customer_id INT PRIMARY KEY</code> (<span class="ex-bad">no dup/NULL</span>)</td>
+          </tr>
+          <tr>
+            <td><code>FOREIGN KEY (col) REFERENCES</code></td>
+            <td>Child column must exist in parent PK/UNIQUE</td>
+            <td>Stops orphan orders with fake <code>customer_id</code></td>
+            <td><code>FOREIGN KEY (order_id) REFERENCES orders(order_id)</code></td>
+          </tr>
+          <tr>
+            <td><code>UNIQUE</code> &amp; <code>NOT NULL</code></td>
+            <td>No duplicate values / no missing <code>NULL</code>s</td>
+            <td>Enforce natural keys (email) &amp; required fields</td>
+            <td><code>email VARCHAR(120) UNIQUE NOT NULL</code></td>
+          </tr>
+          <tr>
+            <td><code>NOT NULL DEFAULT val</code></td>
+            <td>Auto-fills omitted value &amp; blocks explicit <code>NULL</code></td>
+            <td>Safe default ingestion flags / currencies</td>
+            <td><code>currency CHAR(3) NOT NULL DEFAULT 'USD'</code></td>
+          </tr>
+          <tr>
+            <td><code>CHECK (condition)</code><span class="dialect-note">Multi-col: put at table bottom</span></td>
+            <td>Row fails insert only if condition is <code>FALSE</code></td>
+            <td>Domain &amp; non-negative range guardrails</td>
+            <td><code>CHECK (tier IN ('Free', 'Pro', 'Enterprise'))</code></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="4">1.4 NULL Semantics &amp; 1.5 SQL Command Families</td></tr>
+          <tr>
+            <td><code>NULL</code> (Unknown / Missing)</td>
+            <td>Not <code>0</code>, not <code>''</code> (empty string); optional by default</td>
+            <td>Explicitly represents missing <code>city</code> or unconfirmed <code>status</code></td>
+            <td><code>city VARCHAR(60)</code> &rarr; allows <span class="ex-out">NULL</span> cleanly</td>
+          </tr>
+          <tr>
+            <td><code>DDL</code> · <code>DML</code> · <code>DQL</code></td>
+            <td>Structure · Data edits · Read queries</td>
+            <td>Schema design vs ETL loads vs analytics/BI</td>
+            <td><code>CREATE</code> (DDL) · <code>INSERT</code> (DML) · <code>SELECT</code> (DQL)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- TRAPS + END-TO-END EXAMPLE -->
+    <section class="grid-2">
+      <div class="box">
+        <h3>4 Critical DE Schema &amp; Key Traps</h3>
+        <ul class="trap-list">
+          <li class="trap-item danger">
+            <div class="trap-title">1. Precision &amp; Redundant PK Syntax</div>
+            <div class="bad-good">
+              <span>&#10060; <code>amount FLOAT</code> (rounding drift) or <code>INT PRIMARY KEY NOT NULL</code> (redundant)</span>
+              <span>&#9989; <code>amount DECIMAL(10, 2) NOT NULL</code> and <code>id INT PRIMARY KEY</code></span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">2. <code>DEFAULT</code> Alone Allows Explicit <code>NULL</code></div>
+            <div class="bad-good">
+              <span><code>DEFAULT TRUE</code> only triggers when omitted in <code>INSERT</code>. Always pair <code>NOT NULL DEFAULT TRUE</code>.</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">3. <code>CHECK</code> Permits <code>NULL</code> (<code>UNKNOWN</code> &ne; <code>FALSE</code>)</div>
+            <div class="bad-good">
+              <span><code>CHECK (duration_sec &gt;= 0)</code> blocks <code>-5</code>, but lets <code>NULL</code> pass (<code>NULL &gt;= 0</code> &rarr; <code>UNKNOWN</code>).</span>
+            </div>
+          </li>
+          <li class="trap-item">
+            <div class="trap-title">4. Bronze Tables Intentionally Omit <code>PRIMARY KEY</code></div>
+            <div class="bad-good">
+              <span>Kafka/CDC sends retries: omit PK on <code>raw_click_events</code> so duplicates land safely for Silver deduplication.</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <h3>One End-to-End DDL Pattern (Self-Referencing Dimension)</h3>
+        <pre class="mini-sql">CREATE TABLE customers (
+  customer_id INT PRIMARY KEY,
+  full_name   VARCHAR(100) NOT NULL,
+  email       VARCHAR(120) UNIQUE NOT NULL,
+  city        VARCHAR(60),                   -- NULL allowed
+  tier        VARCHAR(20) NOT NULL DEFAULT 'Free'
+              CHECK (tier IN ('Free', 'Pro', 'Enterprise')),
+  referred_by INT,
+  signup_date DATE NOT NULL,
+  CHECK (referred_by &lt;&gt; customer_id),       -- Table-level!
+  FOREIGN KEY (referred_by) REFERENCES customers(customer_id)
+);</pre>
+
+        <table class="mini-table">
+          <thead>
+            <tr><th>Test Insert Case</th><th>Outcome</th><th>Constraint Triggered</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>(2, 'Riya', 'r@x.com', NULL, DEFAULT, 1, '2025-01-10')</code></td><td><span class="ex-out">&#9989; Inserted</span></td><td><code>tier='Free'</code>, <code>city=NULL</code> OK</td></tr>
+            <tr><td><code>(3, 'Sam', 's@x.com', 'Pune', 'VIP', 3, '2025-01-11')</code></td><td><span class="ex-bad">&#10060; Rejected</span></td><td>Violates <code>tier IN (...)</code> &amp; <code>referred_by &lt;&gt; id</code></td></tr>
+            <tr><td><code>(4, 'Mia', 'r@x.com', 'Goa', 'Pro', NULL, '2025-01-12')</code></td><td><span class="ex-bad">&#10060; Rejected</span></td><td>Duplicate <code>email</code> (<code>UNIQUE</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PYSPARK EQUIVALENTS -->
+    <div class="spark-strip">
+      <span class="spark-badge">PySpark / Delta Equivalents</span>
+      <span><code>StructType</code> / <code>StructField(..., nullable=False)</code></span>
+      <span><code>IntegerType()</code> / <code>LongType()</code></span>
+      <span><code>DecimalType(10, 2)</code></span>
+      <span><code>StringType()</code></span>
+      <span><code>BooleanType()</code></span>
+      <span><code>DateType()</code> / <code>TimestampType()</code></span>
+    </div>
+
+    <footer class="sheet-footer">
+      <span>SQL for Data Engineering &middot; Topic 1 Cheat Sheet</span>
+      <span>Tip: Press Ctrl+P &rarr; Paper Size: A4 &rarr; Enable Background Graphics</span>
+    </footer>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const sheet = document.getElementById('sheet');
+      const status = document.getElementById('fitStatus');
+      if (!sheet || !status) return;
+      const overflowPx = sheet.scrollHeight - sheet.clientHeight;
+      if (overflowPx <= 2) {
+        status.textContent = 'Topic 1 · Verified 1-Page A4 Fit';
+      } else {
+        status.textContent = `Warning: overflows A4 by ${overflowPx}px`;
+        status.style.color = '#fca5a5';
+      }
+    });
+  </script>
+</body>
+</html>

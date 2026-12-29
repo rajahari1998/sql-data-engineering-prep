@@ -5,6 +5,7 @@ export const ROADMAP_TOPICS = [
     shortTitle: 'RDBMS, Types & Keys',
     status: 'done',
     stepLabel: 'Completed (5/5)',
+    cheatSheet: 'cheatsheets/topic-01-rdbms-schemas-types-keys.html',
     summary:
       'Relational table structure, SQL data types, Primary/Foreign keys, NULL concept, and the DDL/DML/DQL map.',
     subtopics: [
@@ -160,6 +161,7 @@ export const ROADMAP_TOPICS = [
     shortTitle: 'SELECT, WHERE & NULLs',
     status: 'done',
     stepLabel: 'Completed (10/10)',
+    cheatSheet: 'cheatsheets/topic-02-basic-querying-filtering-null.html',
     summary: 'Choosing columns, filtering rows with comparison & logical operators, and handling SQL NULLs safely.',
     subtopics: [
       '2.1 SELECT, FROM, AS aliases & basic arithmetic',
@@ -387,6 +389,7 @@ WHERE status IS NULL
     shortTitle: 'ORDER BY, LIMIT, DISTINCT',
     status: 'done',
     stepLabel: 'Completed (8/8)',
+    cheatSheet: 'cheatsheets/topic-03-sorting-limiting-distinct.html',
     summary: 'Ordering outputs deterministically, slicing rows with LIMIT/OFFSET, and deduplicating outputs.',
     subtopics: [
       '3.1 ORDER BY (ASC/DESC, multi-column, aliases, NULLS FIRST/LAST)',
@@ -561,6 +564,7 @@ ORDER BY event_ts DESC, event_id ASC;`,
     shortTitle: 'GROUP BY & HAVING',
     status: 'done',
     stepLabel: 'Completed (8/8)',
+    cheatSheet: 'cheatsheets/topic-04-aggregations-grouping.html',
     summary: 'Summarizing metrics with COUNT, SUM, AVG, MIN, MAX and filtering groups with HAVING.',
     subtopics: [
       '4.1 COUNT(*), COUNT(col), COUNT(DISTINCT), SUM, AVG, MIN, MAX',
@@ -759,6 +763,7 @@ ORDER BY clean_events DESC, customer_id ASC;`,
     shortTitle: 'CASE, COALESCE & CAST',
     status: 'done',
     stepLabel: 'Completed (8/8)',
+    cheatSheet: 'cheatsheets/topic-05-conditional-null-casting.html',
     summary: 'Bucketing values, pivoting rows to metric columns, safe defaults, and type casting.',
     subtopics: [
       '5.1 CASE WHEN ... THEN ... ELSE ... END',
@@ -973,6 +978,7 @@ ORDER BY row_count DESC, audit_status ASC;`,
     shortTitle: 'Strings & Numerics',
     status: 'done',
     stepLabel: 'Completed (8/8)',
+    cheatSheet: 'cheatsheets/topic-06-string-numeric-functions.html',
     summary: 'Standardizing messy raw text and handling rounding & integer-division traps.',
     subtopics: [
       '6.1 TRIM, LOWER/UPPER, LENGTH, SUBSTRING, REPLACE, CONCAT, SPLIT_PART',
@@ -1164,6 +1170,7 @@ ORDER BY shard_name ASC;`,
     shortTitle: 'Dates & Timestamps',
     status: 'done',
     stepLabel: 'Completed (8/8)',
+    cheatSheet: 'cheatsheets/topic-07-date-timestamp-functions.html',
     summary: 'Truncating, extracting, and computing differences on dates/timestamps for daily partitions.',
     subtopics: [
       '7.1 CURRENT_DATE / NOW & date literals',

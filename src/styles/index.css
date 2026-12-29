@@ -217,8 +217,17 @@ code, pre, textarea.sql-input {
   justify-content: space-between;
 }
 
+.topic-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
 .topic-item {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
   border: 1px solid transparent;
   background: transparent;
@@ -229,8 +238,27 @@ code, pre, textarea.sql-input {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 2px;
   font-size: 13px;
+}
+
+.topic-sheet-link {
+  flex-shrink: 0;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.topic-sheet-link:hover {
+  background: var(--primary-soft);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--primary);
 }
 
 .topic-item:hover {
