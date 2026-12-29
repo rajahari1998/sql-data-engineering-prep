@@ -1675,6 +1675,297 @@ ORDER BY shard_name ASC;
   - **Incremental Watermarks & Retention:** Computing `"last 7 days"` windows (`CURRENT_DATE - INTERVAL '7 days'`) and days since signup (`DATEDIFF`).  
   - **PySpark & Databricks Mapping:** Maps directly to `pyspark.sql.functions` (`current_date`, `year`, `month`, `date_trunc`, `date_add`, `datediff`, `to_date`, `to_timestamp`)!
 
+### Step 2: Syntax & 2 Practical DE Examples
+
+#### Core Syntax (Warehouse Standard vs SQLite / SQL Sandbox)
+```sql
+SELECT
+    CURRENT_DATE,
+    CURRENT_TIMESTAMP,
+
+    -- 1. Truncate to Month Start (Postgres/Snowflake/Spark vs SQLite)
+    DATE_TRUNC('month', order_date)                     -- Postgres/Snowflake/Spark
+    STRFTIME('%Y-%m-01', order_date)                    -- SQLite
+
+    -- 2. Extract Part (Year / Month / Day / Hour)
+    EXTRACT(MONTH FROM order_date)                      -- Postgres/Snowflake; Spark: MONTH(order_date)
+    CAST(STRFTIME('%m', order_date) AS INT)             -- SQLite
+
+    -- 3. Add / Subtract Days
+    order_date + INTERVAL '7 days'                      -- Postgres; Spark: DATE_ADD(order_date, 7)
+    DATE(order_date, '+7 days')                         -- SQLite
+
+    -- 4. Difference in Days
+    DATEDIFF('2025-02-28', order_date)                  -- Spark/MySQL; Postgres: ('2025-02-28'::DATE - order_date)
+    CAST(JULIANDAY('2025-02-28') - JULIANDAY(order_date) AS INT) -- SQLite
+FROM orders;
+```
+> **Key Rules:**
+> - **Partition Pruning Trap (Huge DE Interview Question!):** Never write `WHERE EXTRACT(YEAR FROM order_date) = 2025` or `WHERE STRFTIME('%Y', order_date) = '2025'` on large tables — wrapping a column in a function disables indexes and partition pruning! Always write **`WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01'`**.
+> - **Store UTC, Convert Only at Presentation:** Store `TIMESTAMP` columns in UTC across Bronze/Silver/Gold so daylight-saving shifts never create duplicate or missing hours.
+> - **`NULL` Propagation:** Any date function on `NULL` returns `NULL`.
+
+#### Example 1 — Monthly Signup Cohort Rollup (`customers`)
+```sql
+-- SQLite / DE SQL Studio (Postgres/Snowflake/Spark: DATE_TRUNC('month', signup_date))
+SELECT
+    STRFTIME('%Y-%m-01', signup_date)               AS signup_month,
+    COUNT(*)                                        AS new_customers,
+    SUM(CASE WHEN tier <> 'Free' THEN 1 ELSE 0 END) AS paid_signups
+FROM customers
+GROUP BY STRFTIME('%Y-%m-01', signup_date)
+ORDER BY signup_month ASC;
+```
+*DE Purpose:* Truncates individual signup dates (`2025-01-05`, `2025-01-12`) to month buckets (`2025-01-01`, `2025-02-01`) to track monthly customer acquisition and paid conversion.
+
+#### Example 2 — Refund SLA Deadline & Order Age (`orders`)
+```sql
+-- SQLite / DE SQL Studio (Spark: DATE_ADD(order_date, 7), DATEDIFF('2025-02-28', order_date))
+SELECT
+    order_id,
+    order_date,
+    DATE(order_date, '+7 days')                                   AS refund_deadline,
+    CAST(JULIANDAY('2025-02-28') - JULIANDAY(order_date) AS INT)  AS days_since_order
+FROM orders
+WHERE status = 'COMPLETED'
+  AND order_date >= '2025-02-01'
+  AND order_date <  '2025-03-01'
+ORDER BY order_date ASC, order_id ASC;
+```
+*DE Purpose:* Computes a 7-day post-order SLA deadline and elapsed days while keeping the `WHERE` date filter **SARGable** (unwrapped `order_date`) so warehouse partition pruning stays active.
+
+#### Input → Output Reference Table (Topic 7 Date Functions)
+| Function (SQLite / Warehouse) | Sample Input | Exact Output | What It Does |
+|---|---|---|---|
+| `STRFTIME('%Y-%m-01', dt)` / `DATE_TRUNC('month', dt)` | `'2025-01-20'` | `'2025-01-01'` | Snaps date to the 1st of its month |
+| `CAST(STRFTIME('%m', dt) AS INT)` / `EXTRACT(MONTH FROM dt)` | `'2025-02-14'` | `2` | Pulls out the month number (`1`–`12`) |
+| `STRFTIME('%H', ts)` / `EXTRACT(HOUR FROM ts)` | `'2025-02-20 09:05:00'` | `'09'` / `9` | Pulls out the hour (`00`–`23`) |
+| `DATE(dt, '+7 days')` / `DATE_ADD(dt, 7)` | `'2025-02-01'` | `'2025-02-08'` | Moves calendar date forward 7 days |
+| `CAST(JULIANDAY(b) - JULIANDAY(a) AS INT)` / `DATEDIFF(b, a)` | `b='2025-02-28'`, `a='2025-02-01'` | `27` | Counts whole days between two dates |
+
+### Step 3: Practice Problems & Solutions
+
+#### Q1 (Beginner — Pure Topic 7) — Extract Signup Year & Month
+- **Problem:** Return `customer_id`, `full_name`, integer `signup_year`, and integer `signup_month` from `customers`, sorted by `customer_id ASC`.
+- **Postgres / Snowflake / Standard SQL Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    EXTRACT(YEAR FROM signup_date)  AS signup_year,
+    EXTRACT(MONTH FROM signup_date) AS signup_month
+FROM customers
+ORDER BY customer_id ASC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    customer_id,
+    full_name,
+    CAST(STRFTIME('%Y', signup_date) AS INT) AS signup_year,
+    CAST(STRFTIME('%m', signup_date) AS INT) AS signup_month
+FROM customers
+ORDER BY customer_id ASC;
+```
+- **DE Portability Tip:** Never mix dialect functions (`STRFTIME` + `EXTRACT`) in the same query — pick one engine consistently (Spark SQL also supports `YEAR(signup_date)` and `MONTH(signup_date)`). Also remember `DATE_TRUNC('year', dt)` returns a date (`'2025-01-01'`), whereas `EXTRACT(YEAR FROM dt)` returns the integer `2025`!
+
+#### Q2 (Beginner — Pure Topic 7) — 14-Day Trial End & Days Until Audit Cutoff
+- **Problem:** Return `customer_id`, `signup_date`, `trial_end_date` (`+14` days), and `days_until_feb28` (whole days to `'2025-02-28'`), sorted by `customer_id ASC`.
+- **Spark / Databricks SQL Version:**
+```sql
+SELECT
+    customer_id,
+    signup_date,
+    DATE_ADD(signup_date, 14)          AS trial_end_date,
+    DATEDIFF('2025-02-28', signup_date) AS days_until_feb28
+FROM customers
+ORDER BY customer_id ASC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    customer_id,
+    signup_date,
+    DATE(signup_date, '+14 days')                                  AS trial_end_date,
+    CAST(JULIANDAY('2025-02-28') - JULIANDAY(signup_date) AS INT)  AS days_until_feb28
+FROM customers
+ORDER BY customer_id ASC;
+```
+- **DE Note:** Always include the unit (`'+14 days'`) in SQLite `DATE()`, and note argument order in `DATEDIFF`: Spark/MySQL use `DATEDIFF(end_date, start_date)` for positive differences, while SQL Server uses `DATEDIFF(day, start_date, end_date)`!
+
+#### Q3 (Beginner–Medium — Cumulative Topics 1–7) — Hourly Ingestion Traffic Rollup (`DATE_TRUNC` / `STRFTIME`)
+- **Problem:** Truncate `event_ts` to the hour, group `raw_events` by `event_hour`, and return `raw_rows` and `unique_events`, sorted by `event_hour ASC`.
+- **My Query (Postgres / Snowflake / Spark SQL — uppercased `COUNT`):**
+```sql
+SELECT
+    DATE_TRUNC('hour', event_ts) AS event_hour,
+    COUNT(*)                     AS raw_rows,
+    COUNT(DISTINCT event_id)     AS unique_events
+FROM raw_events
+GROUP BY DATE_TRUNC('hour', event_ts)
+ORDER BY event_hour ASC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    STRFTIME('%Y-%m-%d %H:00:00', event_ts) AS event_hour,
+    COUNT(*)                                AS raw_rows,
+    COUNT(DISTINCT event_id)                AS unique_events
+FROM raw_events
+GROUP BY STRFTIME('%Y-%m-%d %H:00:00', event_ts)
+ORDER BY event_hour ASC;
+```
+- **Why it works well:** Truncating `event_ts` down to the hour bucket *before* grouping lets you spot hourly duplicate spikes (`09:00:00` → `4` raw rows vs `3` unique events) in a single scan.
+
+#### Q4 (Medium — Cumulative Topics 1–7) — Weekday vs Weekend Revenue (`DAYOFWEEK` / `%w`)
+- **Problem:** Group `'COMPLETED'` orders into `'Weekend'` (Sat/Sun) vs `'Weekday'` (Mon–Fri), returning `day_type`, `order_count`, and `total_revenue`, sorted by `total_revenue DESC`.
+- **My Query (Spark / Databricks SQL — standardized `AS`):**
+```sql
+SELECT
+    CASE WHEN DAYOFWEEK(order_date) IN (1, 7) THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+    COUNT(*)              AS order_count,
+    ROUND(SUM(amount), 2) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY CASE WHEN DAYOFWEEK(order_date) IN (1, 7) THEN 'Weekend' ELSE 'Weekday' END
+ORDER BY total_revenue DESC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    CASE WHEN STRFTIME('%w', order_date) IN ('0', '6') THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+    COUNT(*)              AS order_count,
+    ROUND(SUM(amount), 2) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY CASE WHEN STRFTIME('%w', order_date) IN ('0', '6') THEN 'Weekend' ELSE 'Weekday' END
+ORDER BY total_revenue DESC;
+```
+- **DE Dialect Alert:** Watch day numbering across engines: Spark/MySQL `DAYOFWEEK` uses `1` = Sun .. `7` = Sat; Postgres `EXTRACT(DOW)` and SQLite `%w` use `0` = Sun .. `6` = Sat!
+
+#### Q5 (Medium — Cumulative Topics 1–7) — SARGable 10-Day Rolling Audit (`DATE_SUB` + `COALESCE` + `NULL` Trap)
+- **Problem:** Pull non-cancelled orders (keeping `NULL` status as `'UNCONFIRMED'`) in `[2025-02-11, 2025-02-21)` using a SARGable `order_date` filter, sorted by `order_date DESC, order_id ASC`.
+- **My Query (Spark / Databricks SQL — aligned `AND` lines):**
+```sql
+SELECT
+    order_id,
+    order_date,
+    amount,
+    COALESCE(status, 'UNCONFIRMED') AS clean_status
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+  AND order_date >= DATE_SUB('2025-02-21', 10)
+  AND order_date <  '2025-02-21'
+ORDER BY order_date DESC, order_id ASC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    order_id,
+    order_date,
+    amount,
+    COALESCE(status, 'UNCONFIRMED') AS clean_status
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+  AND order_date >= DATE('2025-02-21', '-10 days')
+  AND order_date <  '2025-02-21'
+ORDER BY order_date DESC, order_id ASC;
+```
+- **Why SARGable filters matter:** Shifting the constant `'2025-02-21'` instead of wrapping `order_date` in `DATEDIFF(...)` keeps `order_date` unwrapped so indexes and warehouse partition pruning work at full speed!
+
+#### Q6 (Medium–Hard — Cumulative Topics 1–7) — Monthly Customer Acquisition & Paid Share %
+- **Problem:** Group `customers` by `signup_month`, computing `free_users`, `paid_users` (`'Pro'`/`'Enterprise'`), and `paid_share_pct` rounded to `1` decimal place, sorted by `signup_month ASC`.
+- **My Query:**
+```sql
+SELECT
+     STRFTIME('%Y-%m-01', signup_date) AS signup_month,
+     SUM(CASE WHEN tier = 'Free' THEN 1 ELSE 0 END) AS free_users,
+     SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END) AS paid_users,
+     ROUND(100.0 * SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS paid_share_pct
+FROM customers
+GROUP BY STRFTIME('%Y-%m-01', signup_date)
+ORDER BY signup_month ASC;
+```
+- **Cleaner / Warehouse Standard (`DATE_TRUNC`):**
+```sql
+SELECT
+    DATE_TRUNC('month', signup_date)                                       AS signup_month,
+    SUM(CASE WHEN tier = 'Free' THEN 1 ELSE 0 END)                         AS free_users,
+    SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END)         AS paid_users,
+    ROUND(
+        100.0 * SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                                                                      AS paid_share_pct
+FROM customers
+GROUP BY DATE_TRUNC('month', signup_date)
+ORDER BY signup_month ASC;
+```
+- **Why it works well:** Combines month truncation, conditional pivoting, float promotion (`100.0 *`), `NULLIF` divide-by-zero protection, and `ROUND(..., 1)` cleanly in a single table scan.
+
+#### Q7 (Hard — Cumulative Topics 1–7) — Repeat-Purchase Activity Span (`DATEDIFF` + `HAVING`)
+- **Problem:** Across non-cancelled orders (keeping `NULL` status), group by `customer_id` returning `order_count`, `first_order_date`, `last_order_date`, and `active_span_days`, keeping only customers with `active_span_days > 0`.
+- **My Query (Spark / Databricks SQL — wrapped `(status <> 'CANCELLED' OR status IS NULL)`):**
+```sql
+SELECT
+    customer_id,
+    COUNT(*)                                   AS order_count,
+    MIN(order_date)                            AS first_order_date,
+    MAX(order_date)                            AS last_order_date,
+    DATEDIFF(MAX(order_date), MIN(order_date)) AS active_span_days
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY customer_id
+HAVING DATEDIFF(MAX(order_date), MIN(order_date)) > 0
+ORDER BY active_span_days DESC, customer_id ASC;
+```
+- **SQLite / DE SQL Studio Version:**
+```sql
+SELECT
+    customer_id,
+    COUNT(*)                                                               AS order_count,
+    MIN(order_date)                                                        AS first_order_date,
+    MAX(order_date)                                                        AS last_order_date,
+    CAST(JULIANDAY(MAX(order_date)) - JULIANDAY(MIN(order_date)) AS INT)   AS active_span_days
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY customer_id
+HAVING CAST(JULIANDAY(MAX(order_date)) - JULIANDAY(MIN(order_date)) AS INT) > 0
+ORDER BY active_span_days DESC, customer_id ASC;
+```
+- **DE Interview Insight:** `HAVING DATEDIFF(...) > 0` is stricter than `HAVING COUNT(*) > 1` because it also excludes customers who placed two orders on the *same* day (`0`-day span). Notice also how excluding `CANCELLED` in `WHERE` prevented customer `3` (`1004` + `1008`) from showing a false 13-day span!
+
+#### Q8 (Hard — Cumulative Topics 1–7) — Clean Hourly Event & Duplicate Audit
+- **Problem:** For `raw_events` in `[2025-02-20 09:00:00, 2025-02-20 12:00:00)`, truncate `event_ts` to hour, standardize `event_type` (`LOWER(TRIM(...))`), and group by `(event_hour, clean_event_type)` computing `raw_rows`, `unique_events`, and `duplicate_rows`, sorted by `duplicate_rows DESC, event_hour ASC, clean_event_type ASC`.
+- **My Query (SQLite / DE SQL Studio):**
+```sql
+SELECT
+     STRFTIME('%Y-%m-%d %H:00:00', event_ts) AS event_hour,
+     LOWER(TRIM(event_type)) AS clean_event_type,
+     COUNT(*) AS raw_rows,
+     COUNT(DISTINCT event_id) AS unique_events,
+     COUNT(*) - COUNT(DISTINCT event_id) AS duplicate_rows
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:00:00'  AND event_ts < '2025-02-20 12:00:00'
+GROUP BY STRFTIME('%Y-%m-%d %H:00:00', event_ts), LOWER(TRIM(event_type))
+ORDER BY duplicate_rows DESC, event_hour ASC, clean_event_type ASC;
+```
+- **Warehouse Standard (`DATE_TRUNC` — Postgres / Snowflake / Spark):**
+```sql
+SELECT
+    DATE_TRUNC('hour', event_ts)        AS event_hour,
+    LOWER(TRIM(event_type))             AS clean_event_type,
+    COUNT(*)                            AS raw_rows,
+    COUNT(DISTINCT event_id)            AS unique_events,
+    COUNT(*) - COUNT(DISTINCT event_id) AS duplicate_rows
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 12:00:00'
+GROUP BY DATE_TRUNC('hour', event_ts), LOWER(TRIM(event_type))
+ORDER BY duplicate_rows DESC, event_hour ASC, clean_event_type ASC;
+```
+- **Why it is optimal:** Keeps `event_ts` unwrapped inside `WHERE` (partition pruning), cleans strings consistently in both `SELECT` and `GROUP BY`, and surfaces duplicate ingestion spikes at the top without a second table scan.
+
 
 
 

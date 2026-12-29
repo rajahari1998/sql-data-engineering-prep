@@ -1162,8 +1162,8 @@ ORDER BY shard_name ASC;`,
     id: 7,
     title: 'Date & Timestamp Functions',
     shortTitle: 'Dates & Timestamps',
-    status: 'in_progress',
-    stepLabel: 'Step 1: Intro',
+    status: 'done',
+    stepLabel: 'Completed (8/8)',
     summary: 'Truncating, extracting, and computing differences on dates/timestamps for daily partitions.',
     subtopics: [
       '7.1 CURRENT_DATE / NOW & date literals',
@@ -1185,9 +1185,175 @@ ORDER BY shard_name ASC;`,
       interviewTip:
         'Store timestamps in UTC in warehouse tables, and avoid wrapping indexed/partitioned date columns in functions inside WHERE (e.g., WHERE YEAR(order_date) = 2025 disables partition pruning — use >= \'2025-01-01\' AND < \'2026-01-01\' instead!).',
     },
-    syntaxCards: [],
-    examples: [],
-    practice: [],
+    syntaxCards: [
+      {
+        title: 'Date & Timestamp Syntax (Warehouse Standard vs SQLite Sandbox)',
+        syntax: `-- Postgres / Snowflake / Spark SQL:
+DATE_TRUNC('month', dt)       -- Snap to month start
+EXTRACT(MONTH FROM dt)        -- Extract month number (Spark: MONTH(dt))
+DATE_ADD(dt, 7)               -- Add 7 days (Postgres: dt + INTERVAL '7 days')
+DATEDIFF(end_dt, start_dt)    -- Days between dates
+
+-- SQLite (DE SQL Studio Sandbox):
+STRFTIME('%Y-%m-01', dt)      -- Truncate to month start
+CAST(STRFTIME('%m', dt) AS INT)
+DATE(dt, '+7 days')
+CAST(JULIANDAY(end_dt) - JULIANDAY(start_dt) AS INT)`,
+        note: 'Never wrap a date column in functions inside WHERE (e.g. YEAR(dt) = 2025 breaks partition pruning) — always use >= start AND < end.',
+      },
+    ],
+    examples: [
+      {
+        title: 'Example 1 — Monthly Signup Cohort Rollup (customers)',
+        description:
+          'Truncates signup_date to month buckets to measure monthly new customers vs paid signups.',
+        sql: `SELECT
+    STRFTIME('%Y-%m-01', signup_date)               AS signup_month,
+    COUNT(*)                                        AS new_customers,
+    SUM(CASE WHEN tier <> 'Free' THEN 1 ELSE 0 END) AS paid_signups
+FROM customers
+GROUP BY STRFTIME('%Y-%m-01', signup_date)
+ORDER BY signup_month ASC;`,
+      },
+      {
+        title: 'Example 2 — Refund SLA Deadline & Order Age (orders)',
+        description:
+          'Adds 7 days for refund_deadline, calculates days_since_order, and filters Feb 2025 with SARGable >= and < bounds.',
+        sql: `SELECT
+    order_id,
+    order_date,
+    DATE(order_date, '+7 days')                                  AS refund_deadline,
+    CAST(JULIANDAY('2025-02-28') - JULIANDAY(order_date) AS INT) AS days_since_order
+FROM orders
+WHERE status = 'COMPLETED'
+  AND order_date >= '2025-02-01'
+  AND order_date <  '2025-03-01'
+ORDER BY order_date ASC, order_id ASC;`,
+      },
+    ],
+    practice: [
+      {
+        title: 'Extract Signup Year & Month (EXTRACT / STRFTIME)',
+        difficulty: 'Beginner',
+        prompt:
+          'Return customer_id, full_name, integer signup_year, and integer signup_month from customers sorted by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    full_name,
+    CAST(STRFTIME('%Y', signup_date) AS INT) AS signup_year,
+    CAST(STRFTIME('%m', signup_date) AS INT) AS signup_month
+FROM customers
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: '14-Day Trial End & Audit Cutoff Diff (DATE + JULIANDAY)',
+        difficulty: 'Beginner',
+        prompt:
+          'Compute trial_end_date (+14 days) and days_until_feb28 from signup_date for all customers, sorted by customer_id ASC.',
+        optimizedSql: `SELECT
+    customer_id,
+    signup_date,
+    DATE(signup_date, '+14 days')                                 AS trial_end_date,
+    CAST(JULIANDAY('2025-02-28') - JULIANDAY(signup_date) AS INT) AS days_until_feb28
+FROM customers
+ORDER BY customer_id ASC;`,
+      },
+      {
+        title: 'Hourly Ingestion Traffic Rollup (DATE_TRUNC / STRFTIME)',
+        difficulty: 'Beginner–Medium',
+        prompt:
+          'Truncate event_ts to the hour and return event_hour, raw_rows, and unique_events across raw_events, sorted by event_hour ASC.',
+        optimizedSql: `SELECT
+    STRFTIME('%Y-%m-%d %H:00:00', event_ts) AS event_hour,
+    COUNT(*)                                AS raw_rows,
+    COUNT(DISTINCT event_id)                AS unique_events
+FROM raw_events
+GROUP BY STRFTIME('%Y-%m-%d %H:00:00', event_ts)
+ORDER BY event_hour ASC;`,
+      },
+      {
+        title: 'Weekday vs Weekend Revenue (DAYOFWEEK / %w)',
+        difficulty: 'Medium',
+        prompt:
+          'Group COMPLETED orders into Weekend vs Weekday returning day_type, order_count, and total_revenue sorted DESC.',
+        optimizedSql: `SELECT
+    CASE WHEN STRFTIME('%w', order_date) IN ('0', '6') THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+    COUNT(*)              AS order_count,
+    ROUND(SUM(amount), 2) AS total_revenue
+FROM orders
+WHERE status = 'COMPLETED'
+GROUP BY CASE WHEN STRFTIME('%w', order_date) IN ('0', '6') THEN 'Weekend' ELSE 'Weekday' END
+ORDER BY total_revenue DESC;`,
+      },
+      {
+        title: 'SARGable 10-Day Rolling Audit (DATE + COALESCE)',
+        difficulty: 'Medium',
+        prompt:
+          'Pull non-cancelled orders (NULL -> UNCONFIRMED) in the 10-day window before 2025-02-21 using a SARGable date filter.',
+        optimizedSql: `SELECT
+    order_id,
+    order_date,
+    amount,
+    COALESCE(status, 'UNCONFIRMED') AS clean_status
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+  AND order_date >= DATE('2025-02-21', '-10 days')
+  AND order_date <  '2025-02-21'
+ORDER BY order_date DESC, order_id ASC;`,
+      },
+      {
+        title: 'Monthly Acquisition & Paid Share % (STRFTIME + CASE)',
+        difficulty: 'Medium–Hard',
+        prompt:
+          'Group customers by signup_month returning free_users, paid_users, and paid_share_pct rounded to 1 decimal place.',
+        optimizedSql: `SELECT
+    STRFTIME('%Y-%m-01', signup_date)                              AS signup_month,
+    SUM(CASE WHEN tier = 'Free' THEN 1 ELSE 0 END)                 AS free_users,
+    SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END) AS paid_users,
+    ROUND(
+        100.0 * SUM(CASE WHEN tier IN ('Pro', 'Enterprise') THEN 1 ELSE 0 END)
+        / NULLIF(COUNT(*), 0),
+        1
+    )                                                              AS paid_share_pct
+FROM customers
+GROUP BY STRFTIME('%Y-%m-01', signup_date)
+ORDER BY signup_month ASC;`,
+      },
+      {
+        title: 'Repeat-Purchase Activity Span (DATEDIFF + HAVING)',
+        difficulty: 'Hard',
+        prompt:
+          'Among non-cancelled orders (keeping NULL status), return customer_id, order_count, first_order_date, last_order_date, and active_span_days where span > 0.',
+        optimizedSql: `SELECT
+    customer_id,
+    COUNT(*)                                                             AS order_count,
+    MIN(order_date)                                                      AS first_order_date,
+    MAX(order_date)                                                      AS last_order_date,
+    CAST(JULIANDAY(MAX(order_date)) - JULIANDAY(MIN(order_date)) AS INT) AS active_span_days
+FROM orders
+WHERE (status <> 'CANCELLED' OR status IS NULL)
+GROUP BY customer_id
+HAVING CAST(JULIANDAY(MAX(order_date)) - JULIANDAY(MIN(order_date)) AS INT) > 0
+ORDER BY active_span_days DESC, customer_id ASC;`,
+      },
+      {
+        title: 'Hourly Event & Duplicate Audit (STRFTIME + TRIM + LOWER)',
+        difficulty: 'Hard',
+        prompt:
+          'For raw_events in [09:00, 12:00), group by hourly bucket and cleaned event_type returning raw_rows, unique_events, and duplicate_rows.',
+        optimizedSql: `SELECT
+    STRFTIME('%Y-%m-%d %H:00:00', event_ts) AS event_hour,
+    LOWER(TRIM(event_type))                 AS clean_event_type,
+    COUNT(*)                                AS raw_rows,
+    COUNT(DISTINCT event_id)                AS unique_events,
+    COUNT(*) - COUNT(DISTINCT event_id)     AS duplicate_rows
+FROM raw_events
+WHERE event_ts >= '2025-02-20 09:00:00'
+  AND event_ts <  '2025-02-20 12:00:00'
+GROUP BY STRFTIME('%Y-%m-%d %H:00:00', event_ts), LOWER(TRIM(event_type))
+ORDER BY duplicate_rows DESC, event_hour ASC, clean_event_type ASC;`,
+      },
+    ],
   },
   {
     id: 8,

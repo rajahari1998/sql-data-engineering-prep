@@ -24,7 +24,7 @@ An interactive, beginner-friendly SQL learning studio and visual step-by-step qu
 | 4 | Aggregations & Grouping | Completed (8/8 Practice) |
 | 5 | Conditional Logic, NULL Defaults & Type Casting | Completed (8/8 Practice) |
 | 6 | String & Numeric Functions | Completed (8/8 Practice) |
-| 7 | Date & Timestamp Functions | In Progress (Step 1) |
+| 7 | Date & Timestamp Functions | Completed (8/8 Practice) |
 | 8 | Core Relational Joins | Upcoming |
 | 9 | Advanced Joins & Cardinality | Upcoming |
 | 10 | Subqueries & `EXISTS` | Upcoming |
